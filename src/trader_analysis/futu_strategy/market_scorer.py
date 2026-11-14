@@ -409,8 +409,8 @@ _INDEX_CONFIGS: dict[str, dict] = {
 # 顺序即接口返回顺序（spec 004 FR-004）。全部为美股 ETF 代理——富途不提供 DJI/RUT/SOX 指数行情。
 INDEX_KEYS: tuple[str, ...] = ("SPY", "QQQ", "DIA", "IWM", "SOXX", "RSP")
 
-# 温差历史的最早日期：更早的合并数据不做拆分回算（spec FR-007）
-SPREAD_HISTORY_START = "2025-01-01"
+# 温度历史的最早日期：更早的合并数据不做拆分回算（spec 003 FR-007）
+HISTORY_START = "2025-01-01"
 
 _INDEX_WEIGHTS = {"daily_tech": 0.50, "weekly_tech": 0.35, "price_pos": 0.15}
 
@@ -575,24 +575,6 @@ def compute_index_temperature(index_key: str) -> dict | None:
     )
 
 
-def compute_temperature_spread(spy_score: float | None, qqq_score: float | None) -> float | None:
-    """温差 = SPY 温度 − QQQ 温度。负值代表标普温度更低（标普相对更强）。"""
-    if spy_score is None or qqq_score is None:
-        return None
-    return round(float(spy_score) - float(qqq_score), 1)
-
-
-def spread_label(value: float | None) -> str:
-    """温差的展示文案。符号语义只在这里定义一次，前端不得自行拼。"""
-    if value is None:
-        return "数据不足"
-    if value < 0:
-        return "标普相对更强"
-    if value > 0:
-        return "纳指相对更强"
-    return "两者均衡"
-
-
 def compute_index_temperature_history(
     index_key: str,
     start_date: str | None = None,
@@ -621,7 +603,7 @@ def compute_index_temperature_history(
     if days is not None:
         start_idx = max(0, len(dates) - int(days))
     else:
-        floor = start_date or SPREAD_HISTORY_START
+        floor = start_date or HISTORY_START
         start_idx = next((i for i, d in enumerate(dates) if d >= floor), None)
         if start_idx is None:
             return []
@@ -669,27 +651,8 @@ def compute_index_temperature_history(
     return history
 
 
-def compute_spread_history(
-    start_date: str | None = None,
-    days: int | None = None,
-) -> list[dict]:
-    """温差序列：逐日 SPY 温度 − QQQ 温度。缺失日期跳过，不插值（FR-007）。"""
-    spy_hist = compute_index_temperature_history("SPY", start_date=start_date, days=days)
-    qqq_hist = compute_index_temperature_history("QQQ", start_date=start_date, days=days)
-
-    qqq_by_date = {p["date"]: p["composite_score"] for p in qqq_hist}
-    spread: list[dict] = []
-    for point in spy_hist:
-        qqq_score = qqq_by_date.get(point["date"])
-        if qqq_score is None:
-            continue
-        value = compute_temperature_spread(point["composite_score"], qqq_score)
-        spread.append({"date": point["date"], "value": value})
-    return spread
-
-
 def calculate_index_temperatures() -> dict:
-    """计算两个指数的最新温度并落库（幂等），返回聚合结果供 CLI / 调用方使用。"""
+    """计算六个指数的最新温度并落库（幂等），返回聚合结果供 CLI / 调用方使用。"""
     storage.init_db()
 
     results: dict[str, dict | None] = {}
@@ -699,14 +662,9 @@ def calculate_index_temperatures() -> dict:
         if result and not result.get("data_insufficient"):
             storage.upsert_market_temp_split(result["date"], result["code"], result)
 
-    spy_score = results["SPY"]["composite_score"] if results.get("SPY") else None
-    qqq_score = results["QQQ"]["composite_score"] if results.get("QQQ") else None
-    value = compute_temperature_spread(spy_score, qqq_score)
-
     return {
         "date": (results.get("SPY") or results.get("QQQ") or {}).get("date", ""),
         "indexes": [results[k] for k in INDEX_KEYS if results.get(k)],
-        "spread": {"value": value, "label": spread_label(value)},
     }
 
 
@@ -714,7 +672,7 @@ def backfill_index_temperatures(
     start_date: str | None = None,
     days: int | None = None,
 ) -> int:
-    """回算两个指数的历史温度并落库，返回写入行数。
+    """回算六个指数的历史温度并落库，返回写入行数。
 
     默认起点 2025-01-01；更早的合并历史不做拆分（spec Assumptions）。
     """
@@ -727,3 +685,123 @@ def backfill_index_temperatures(
             written += 1
     logger.info(f"指数温度回算完成，写入 {written} 行")
     return written
+
+
+# ── 今年以来走势（YTD，2026-11-14 取代「标普-纳指温差」）────────────────────
+#
+# 温差在只有两个指数时才有意义；扩到 6 个后它只是 15 个两两组合里的一个，
+# 既不代表市场宽度也回答不了「今年谁在领跑」。改用 6 条归一化曲线（spec 005）。
+#
+# 口径：YTD = 相对「上年最后一个交易日收盘」的涨跌幅。1 月 1 日美股休市，
+# 拿不到「1 月 1 日收盘价」，用上年末收盘是 YTD 的通行算法（首点即含 1 月 2 日涨跌）。
+# 本指标与温度体系**完全独立**：温度是恐慌程度，YTD 是动量，二者可以矛盾。
+
+YTD_COLORS: dict[str, str] = {
+    "SPY": "#0550ae",
+    "QQQ": "#8250df",
+    "DIA": "#1f883d",
+    "IWM": "#bf3989",
+    "SOXX": "#cf222e",
+    "RSP": "#9a6700",
+}
+
+_YTD_READ_LIMIT = 400  # 覆盖 上年末 + 当年全部交易日 有余
+
+
+def _ytd_base_date(year: int) -> str | None:
+    """上年最后一个交易日（`< year-01-01` 的最后一条日线日期）。"""
+    cutoff = f"{year}-01-01"
+    for key in INDEX_KEYS:
+        df = storage.query_recent(_INDEX_CONFIGS[key]["code_daily"], "1d", limit=_YTD_READ_LIMIT)
+        if df.empty:
+            continue
+        prev = [str(d) for d in df["date"] if str(d) < cutoff]
+        if prev:
+            return prev[-1]
+    return None
+
+
+def compute_index_ytd(year: int | None = None) -> dict:
+    """当年各指数 YTD 归一化涨跌幅。
+
+    只读 `kline_indicators`，不落库、写入任何表。
+    基准日缺失的指数会被跳过并记入 `skipped`，不画假线（spec FR-012）。
+
+    Returns:
+        {"year", "base_date", "base_label", "series": [...], "ranking": [...], "skipped": [...]}
+    """
+    if year is None:
+        from datetime import date as _date
+
+        year = _date.today().year
+
+    base_date = _ytd_base_date(year)
+    if not base_date:
+        logger.warning(f"YTD: 找不到 {year} 年的上年最后一个交易日，返回空结果")
+        return {
+            "year": year,
+            "base_date": None,
+            "base_label": "数据不足，无法确定基准日",
+            "series": [],
+            "ranking": [],
+            "skipped": [{"key": k, "label": _INDEX_CONFIGS[k]["label"], "reason": "无基准日数据"}
+                        for k in INDEX_KEYS],
+        }
+
+    series: list[dict] = []
+    skipped: list[dict] = []
+
+    for key in INDEX_KEYS:
+        cfg = _INDEX_CONFIGS[key]
+        df = storage.query_recent(cfg["code_daily"], "1d", limit=_YTD_READ_LIMIT)
+        if df.empty:
+            skipped.append({"key": key, "label": cfg["label"], "reason": "无日线数据"})
+            continue
+
+        df = df[df["date"] >= base_date]
+        if df.empty or str(df.iloc[0]["date"]) != base_date:
+            skipped.append(
+                {"key": key, "label": cfg["label"], "reason": f"基准日 {base_date} 无收盘价"}
+            )
+            continue
+
+        base_close = float(df.iloc[0]["close"])
+        if base_close <= 0:
+            skipped.append({"key": key, "label": cfg["label"], "reason": "基准收盘价异常"})
+            continue
+
+        points = [
+            {
+                "date": str(row["date"]),
+                "pct": round((float(row["close"]) / base_close - 1) * 100, 2),
+            }
+            for _, row in df.iterrows()
+        ]
+        series.append(
+            {
+                "key": key,
+                "code": cfg["code_daily"],
+                "label": cfg["label"],
+                "color": YTD_COLORS.get(key, "#57606a"),
+                "base_close": round(base_close, 2),
+                "latest_pct": points[-1]["pct"],
+                "points": points,
+            }
+        )
+
+    ranking = sorted(
+        ({"key": s["key"], "label": s["label"], "pct": s["latest_pct"]} for s in series),
+        key=lambda item: item["pct"],
+        reverse=True,
+    )
+
+    return {
+        "year": year,
+        "base_date": base_date,
+        "base_label": (
+            f"以上年最后一个交易日（{base_date}）收盘为 0 轴；1 月 1 日美股休市"
+        ),
+        "series": series,
+        "ranking": ranking,
+        "skipped": skipped,
+    }

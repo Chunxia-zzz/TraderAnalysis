@@ -12,12 +12,7 @@ from __future__ import annotations
 import pytest
 
 from trader_analysis.futu_strategy import storage
-from trader_analysis.futu_strategy.market_scorer import (
-    INDEX_KEYS,
-    SPREAD_HISTORY_START,
-    compute_temperature_spread,
-    spread_label,
-)
+from trader_analysis.futu_strategy.market_scorer import HISTORY_START, INDEX_KEYS
 
 
 @pytest.fixture(autouse=True)
@@ -33,28 +28,6 @@ def _point(date: str, code: str, score: float, position: float = 60.0) -> None:
         "composite_score": score,
         "target_position_pct": position,
     })
-
-
-# ── 温差语义 ──────────────────────────────────────────────────────────────────
-
-
-class TestSpreadSemantics:
-    def test_negative_means_spy_stronger(self):
-        """温差为负 = 标普温度更低 = 标普相对更强（本次需求的核心语义）。"""
-        assert compute_temperature_spread(70.3, 79.4) == pytest.approx(-9.1)
-        assert spread_label(-9.1) == "标普相对更强"
-
-    def test_positive_means_qqq_weaker(self):
-        assert compute_temperature_spread(85.0, 60.0) == pytest.approx(25.0)
-        assert spread_label(25.0) == "纳指相对更强"
-
-    def test_zero_is_balanced(self):
-        assert spread_label(0.0) == "两者均衡"
-
-    def test_none_degrades(self):
-        assert compute_temperature_spread(None, 60.0) is None
-        assert compute_temperature_spread(60.0, None) is None
-        assert spread_label(None) == "数据不足"
 
 
 # ── 与旧合并口径的等价性（SC-001）────────────────────────────────────────────
@@ -155,7 +128,7 @@ class TestSplitStorage:
         _point("2025-01-02", "US.SPY", 52.0)
         _point("2025-01-03", "US.SPY", 53.0)
 
-        rows = storage.query_market_temp_split_history(start_date=SPREAD_HISTORY_START)
+        rows = storage.query_market_temp_split_history(start_date=HISTORY_START)
         assert [r["date"] for r in rows] == ["2025-01-02", "2025-01-03"]
 
     def test_legacy_table_is_untouched_by_split_write(self):

@@ -17,11 +17,10 @@ from pydantic import BaseModel
 from trader_analysis.futu_strategy import config, storage, watchlist_storage
 from trader_analysis.futu_strategy.market_scorer import (
     _INDEX_CONFIGS,
+    HISTORY_START,
     INDEX_KEYS,
-    SPREAD_HISTORY_START,
     compute_asset_temperature,
-    compute_temperature_spread,
-    spread_label,
+    compute_index_ytd,
 )
 from trader_analysis.futu_strategy.stock_info_fetcher import fetch_stock_info
 
@@ -512,9 +511,6 @@ def get_market_temperature():
             }
         )
 
-    scores = {item["key"]: item["composite_score"] for item in indexes}
-    spread_value = compute_temperature_spread(scores.get("SPY"), scores.get("QQQ"))
-
     return {
         "date": rows[0]["date"],
         "groups": [
@@ -523,7 +519,6 @@ def get_market_temperature():
             {"key": "btc", "label": "比特币", "index_keys": []},
         ],
         "indexes": indexes,
-        "spread": {"value": spread_value, "label": spread_label(spread_value)},
         "gld_temp": compute_asset_temperature("GLD"),
         "btc_temp": compute_asset_temperature("BTC"),
     }
@@ -533,12 +528,12 @@ def get_market_temperature():
 def get_market_temperature_history(
     days: int = Query(default=465, ge=1, le=600, description="回溯交易日数（与 start 取交集）"),
     start: str = Query(
-        default=SPREAD_HISTORY_START,
+        default=HISTORY_START,
         description="起始日期 YYYY-MM-DD；早于 2025-01-01 一律按 2025-01-01 处理",
     ),
 ):
-    """返回各指数温度序列与温差序列。2025-01-01 之前不提供（更早的合并历史不做拆分回算）。"""
-    floor = max(start or SPREAD_HISTORY_START, SPREAD_HISTORY_START)
+    """返回各指数温度序列。2025-01-01 之前不提供（更早的合并历史不做拆分回算）。"""
+    floor = max(start or HISTORY_START, HISTORY_START)
     rows = storage.query_market_temp_split_history(start_date=floor)
 
     series_map: dict[str, list[dict]] = {key: [] for key in INDEX_KEYS}
@@ -557,19 +552,6 @@ def get_market_temperature_history(
     for key in series_map:
         series_map[key] = series_map[key][-days:]
 
-    spread_by_date = {}
-    for point in series_map["SPY"]:
-        qqq_point = next(
-            (p for p in series_map["QQQ"] if p["date"] == point["date"]), None
-        )
-        if not qqq_point:
-            continue
-        spread_by_date[point["date"]] = compute_temperature_spread(
-            point["composite_score"], qqq_point["composite_score"]
-        )
-
-    spread = [{"date": d, "value": v} for d, v in sorted(spread_by_date.items())]
-
     return {
         "start": floor,
         "series": [
@@ -577,8 +559,22 @@ def get_market_temperature_history(
              "label": _INDEX_CONFIGS[key]["label"], "points": series_map[key]}
             for key in INDEX_KEYS
         ],
-        "spread": spread,
     }
+
+
+@app.get("/api/index-ytd-performance")
+def get_index_ytd_performance(
+    year: int | None = Query(
+        default=None, description="年份，默认当前年；基准取该年的上年最后一个交易日"
+    ),
+):
+    """各指数**今年以来涨跌幅**（YTD），以基准日收盘归一化为 0。
+
+    口径与温度体系无关：温度衡量恐慌程度，YTD 衡量动量，两者可以矛盾。
+    基准日 = 上年最后一个交易日（元旦美股休市），首点即含 1 月 2 日涨跌。
+    见 `specs/005-ytd-index-performance/`。
+    """
+    return compute_index_ytd(year)
 
 
 @app.get("/api/asset-temperature/history")

@@ -300,11 +300,10 @@ def temperature(
         "", help="回溯起始日期 YYYY-MM-DD（与 --backfill 互斥；阈值前的历史已被冻结）"
     ),
 ) -> None:
-    """计算指数温度评分（SPY / QQQ 各一套三维 50/35/15，各给各的仓位建议）。"""
+    """计算指数温度评分（6 个指数各一套三维 50/35/15，各给各的仓位建议）。"""
     from trader_analysis.futu_strategy.market_scorer import (
         backfill_index_temperatures,
         calculate_index_temperatures,
-        spread_label,
     )
     from trader_analysis.futu_strategy.storage import init_db
 
@@ -347,11 +346,6 @@ def temperature(
                 f"杠杆工具: {item['leverage_tool']}"
             )
 
-    spread_value = result["spread"]["value"]
-    if spread_value is None:
-        typer.echo(f"温差: 数据不足（{spread_label(None)}）")
-    else:
-        typer.echo(f"温差: {spread_value:+.1f}（{result['spread']['label']}）")
 
 
 @app.command()

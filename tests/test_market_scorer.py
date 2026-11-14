@@ -582,7 +582,7 @@ class TestCalculateIndexTemperatures:
             weekly = _make_weekly_df(60, seed=seed, for_storage=True)
             storage.batch_upsert(code, "1w", weekly)
 
-    def test_returns_two_indexes_and_spread(self):
+    def test_returns_all_indexes(self):
         result = calculate_index_temperatures()
         assert len(result["indexes"]) == len(INDEX_KEYS)
         assert [i["key"] for i in result["indexes"]] == list(INDEX_KEYS)
@@ -608,7 +608,8 @@ class TestCalculateIndexTemperatures:
             assert 0 <= item["composite_score"] <= 100
             assert 30 <= item["target_position_pct"] <= 120
             assert len(item["dimensions"]) == 3
-        assert "value" in result["spread"] and "label" in result["spread"]
+        # 温差已于 2026-11-14 下线（specs/005），聚合结果只剩 indexes
+        assert "spread" not in result
 
     def test_persists_two_rows(self):
         calculate_index_temperatures()

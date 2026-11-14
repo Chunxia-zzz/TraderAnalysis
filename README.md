@@ -216,8 +216,9 @@ trader-analysis run
 | GET | `/api/tp-sl` | 止盈止损位计算 |
 | GET | `/api/livermore/signals` | 利弗莫尔关键点信号（独立体系；四分组：突破/逼近/已在关键点上方/风险），支持 `date`/`source`/`all`/`refresh` |
 | GET | `/api/livermore/detail?code=US.AAPL` | 单标的利弗莫尔关键点全景（箱体/关键点/止损/金字塔/潮汐/相对强度）+ 可画线 `levels` |
-| GET | `/api/market-temperature` | 指数温度（6 个美股指数 + 温差 + 分组），附 GLD/BTC 资产温度 |
-| GET | `/api/market-temperature/history?start=2025-01-01` | 六指数温度序列 + 温差序列（2025-01-01 起） |
+| GET | `/api/market-temperature` | 六指数温度（+ 分组），附 GLD/BTC 资产温度 |
+| GET | `/api/market-temperature/history?start=2025-01-01` | 六指数温度序列（2025-01-01 起） |
+| GET | `/api/index-ytd-performance` | 六指数今年以来涨跌幅（基准=上年最后一个交易日收盘） |
 | GET | `/api/asset-temperature/history?asset=GLD&days=60` | 黄金/比特币资产温度历史 |
 | GET | `/api/position?env=real` | 实时持仓（**需 OpenD**） |
 | GET | `/api/position-states?code=US.AAPL` | 持仓状态（不传 code 返回所有非 EMPTY 持仓） |

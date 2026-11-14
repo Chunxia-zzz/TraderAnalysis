@@ -4,6 +4,49 @@
 
 ---
 
+## [2026-11-14]（第二轮）
+
+### 下线「标普-纳指温差」，替换为 6 指数 YTD 走势
+
+**为什么删温差**：它只有两个指数时才有意义（能量化「标普强于纳指」）。指数扩到 6 个后，
+「SPY − QQQ」只是 15 个两两组合里的一个，既不代表市场宽度，也回答不了「今年谁在领跑」。
+
+**替代方案**：6 条归一化曲线画在一张图上——今年以来涨跌幅。一眼看出领跑者、掉队者与分化时点。
+
+规范：`specs/005-ytd-index-performance/`。**本次只到本地提交，未推送、未部署。**
+
+**改动范围**
+
+- **后端**：删除 `compute_temperature_spread` / `spread_label` / `compute_spread_history`；
+  `SPREAD_HISTORY_START` 改名 `HISTORY_START`；`/api/market-temperature` 去 `spread` 字段；
+  `/api/market-temperature/history` 去 `spread` 序列；新增 `GET /api/index-ytd-performance`
+- **CLI**：`temperature` 不再打印温差
+- **前端**：二级 tab 末位由「标普-纳指温差」改「今年以来走势」；新视图 = 排名条 + 6 线图；
+  删除温差视图、温差图、footer 温差项与相关工具函数
+- **文档**：api / market-temperature / README（两端）/ CHANGELOG；`specs/003` 加勘误指向 005
+
+**基准口径（必须写清的坑）**
+
+「1 月 1 日收盘价」在美股**不存在**（元旦休市）。本 feature 取**上年最后一个交易日收盘**
+（2026 年 = 2025-12-31）作为 0 轴——这是 YTD 的通行算法：图上第一个点恒为 0%，
+第二个点（1 月 2 日）即包含当天涨跌。页面与接口都显式返回并展示 `base_date` / `base_label`。
+
+**为什么不落库**
+
+YTD 可以由 K 线随时重算（6 × 220 点，接口 0.3s），落库反而制造一份会过期的派生数据。
+基准日缺失的指数会被跳过并在 `skipped` 标注，**不画假线**。
+
+**踩到的两个小坑**
+
+1. ECharts 里用第二次 `setOption({series:[{data:[], markLine}]})` 想单独画 0% 参考线，
+   会因为**按索引合并**把第一条曲线清空。正确做法是把 `markLine` 挂在第一条 series 上。
+2. 图例默认在底部，1280 宽下会和横轴日期标签重叠；改为置顶 + `hideOverlap`。
+
+**测试数**：113 → **111**（删 4 例温差、加 2 例 YTD）。前端 63 项不变，
+其中 `docs-api-sync.spec.js` 会校验 README 端点表与 `trader.js` 导出一致——本次正是它抓到漏文档。
+
+---
+
 ## [2026-11-14]
 
 ### 美股指数温度扩到 6 个（新增 DIA / IWM / SOXX / RSP）+ 三级导航

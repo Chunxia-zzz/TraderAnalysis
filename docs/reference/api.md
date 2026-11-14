@@ -86,8 +86,9 @@ Swagger UI：`http://localhost:8000/docs`
 | GET | `/api/trade-signals` | 顶/底交易信号 | ⚠️ 当前无页面引用（`getTradeSignals` 已定义未使用） |
 | ~~GET~~ | ~~`/api/fundamental/latest`~~ | ~~单标的基本面数据+评分~~ **从未实现**（Yahoo Finance 中国不可用，功能已废弃） | - |
 | ~~GET~~ | ~~`/api/fundamental/overview`~~ | ~~全标的基本面速览~~ **从未实现**（同上） | - |
-| GET | `/api/market-temperature` | **指数温度**（SPY / QQQ 各一条 + 温差），附 GLD/BTC 单资产温度 | **MarketTemperature.vue** |
-| GET | `/api/market-temperature/history` | 两指数温度序列 + 温差序列（2025-01-01 起） | **MarketTemperature.vue（趋势图 / 温差图）** |
+| GET | `/api/market-temperature` | **六指数温度**（SPY/QQQ/DIA/IWM/SOXX/RSP），附 GLD/BTC 单资产温度 | **MarketTemperature.vue** |
+| GET | `/api/market-temperature/history` | 六指数温度序列（2025-01-01 起） | **MarketTemperature.vue（趋势图）** |
+| GET | `/api/index-ytd-performance` | 六指数今年以来涨跌幅（基准=上年末收盘） | **MarketTemperature.vue（YTD 走势图）** |
 | GET | `/api/asset-temperature/history` | 单资产（GLD/BTC）历史温度评分序列（实时计算） | **MarketTemperature.vue（黄金/比特币视图）** |
 | GET | `/api/tp-sl` | 止盈止损自动计算（ATR+支撑/阻力） | ScoresOverview.vue |
 | GET | `/api/backtest/run` | 信号回测（5 种策略模式） | **Backtest.vue** |
@@ -701,7 +702,11 @@ GET /api/scores/overview?date=2026-03-27  → 查看暴跌日所有标的评分
 
 ### GET `/api/market-temperature`
 
-返回最新一期的**指数温度**（6 个美股指数各一条）与温差，并附黄金/BTC 单资产温度。
+返回最新一期的**指数温度**（6 个美股指数各一条），并附黄金/BTC 单资产温度。
+
+> **2026-11-14 变更**：「标普-纳指温差」已**下线**（`spread` 字段从响应中移除）。
+> 只有两个指数时它才有意义；扩到 6 个后它只是 15 个两两组合之一。相对强弱的替代方案见
+> `GET /api/index-ytd-performance`（本文件下方）。详见 `specs/005-ytd-index-performance/`。
 
 > **2026-11-14 扩展（当前契约）**：指数由 2 个扩到 **6 个**（新增 DIA / IWM / SOXX / RSP），
 > 每条新增 `note` / `group` / `is_etf_proxy`；顶层新增 `groups` 供前端做三级导航。详见
@@ -779,7 +784,6 @@ GET /api/scores/overview?date=2026-03-27  → 查看暴跌日所有标的评分
       "detail": {}
     }
   ],
-  "spread": { "value": -9.1, "label": "标普相对更强" },
   "gld_temp": { "...": "结构见下方 gld_temp / btc_temp" },
   "btc_temp": { "...": "结构见下方 gld_temp / btc_temp" }
 }
@@ -800,8 +804,6 @@ GET /api/scores/overview?date=2026-03-27  → 查看暴跌日所有标的评分
 | `indexes[].extreme_level` | string | `none` / `light` / `heavy`（按该指数自身日/周 RSI 判定） |
 | `indexes[].dimensions[]` | array | 三维度分数与权重（50/35/15） |
 | `indexes[].indicators` | object | 该指数关键指标快照 |
-| `spread.value` | float\|null | `SPY 温度 − QQQ 温度`；**负值 = 标普相对更强** |
-| `spread.label` | string | 由后端给文案：`标普相对更强` / `纳指相对更强` / `两者均衡` / `数据不足` |
 | `groups[]` | array | 三级导航的分组描述：`us_index`（美股，挂 6 个 key）/ `gold` / `btc` |
 | `gld_temp` / `btc_temp` | object\|null | 单资产温度，实时计算；结构不变（见下） |
 
@@ -1059,7 +1061,7 @@ export const getAssetTemperatureHistory = (asset, days = 60) =>
 
 ### GET `/api/market-temperature/history`
 
-返回各指数温度序列与温差序列，用于趋势图。**2025-01-01 之前不提供**（更早的合并历史不做拆分回算）。
+返回各指数温度序列，用于趋势图。**2025-01-01 之前不提供**（更早的合并历史不做拆分回算）。温差序列已于 2026-11-14 下线。
 
 **请求参数**
 
@@ -1092,10 +1094,6 @@ export const getAssetTemperatureHistory = (asset, days = 60) =>
         { "date": "2026-11-09", "composite_score": 79.4, "target_position_pct": 91.6 }
       ]
     }
-  ],
-  "spread": [
-    { "date": "2025-01-02", "value": 2.5 },
-    { "date": "2026-11-09", "value": -9.1 }
   ]
 }
 ```
@@ -1104,7 +1102,6 @@ export const getAssetTemperatureHistory = (asset, days = 60) =>
 |------|------|------|
 | `start` | string | 实际生效的起始日期（已夹到 2025-01-01 之后） |
 | `series[]` | array | 固定 6 条（SPY / QQQ / DIA / IWM / SOXX / RSP），`points` 按日期升序 |
-| `spread[]` | array | 温差序列，逐点等于同日 `SPY − QQQ`；缺失交易日**跳过不插值** |
 
 > 示例数据为虚构值（日期与分数取自 2025-01-02 与 2026-11-09 的实测结果）。
 
@@ -1133,6 +1130,67 @@ export const getAssetTemperatureHistory = (asset, days = 60) =>
 ```
 
 > **前端注意**：`vol_score`、`volume_score`、`safe_haven_score` 固定为 `null`（已废弃维度），前端应跳过 null 值的维度不予渲染。
+
+---
+
+### GET `/api/index-ytd-performance`
+
+各指数**今年以来涨跌幅**（YTD），以基准日收盘归一化为 0%。用于替代已下线的「标普-纳指温差」。
+
+> **基准口径**：1 月 1 日美股休市，拿不到「1 月 1 日收盘价」，因此基准取
+> **上年最后一个交易日收盘**（2026 年为 2025-12-31）。图上第一个点即基准日，恒为 0%；
+> 第二个点（2026-01-02）已包含当天涨跌。
+
+**请求参数**
+
+| 参数 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `year` | integer | 当前年 | 年份；基准取该年的上年最后一个交易日 |
+
+**响应 200**
+
+```json
+{
+  "year": 2026,
+  "base_date": "2025-12-31",
+  "base_label": "以上年最后一个交易日（2025-12-31）收盘为 0 轴；1 月 1 日美股休市",
+  "series": [
+    {
+      "key": "SPY",
+      "code": "US.SPY",
+      "label": "标普 500",
+      "color": "#0550ae",
+      "base_close": 680.06,
+      "latest_pct": 10.93,
+      "points": [
+        { "date": "2025-12-31", "pct": 0.0 },
+        { "date": "2026-01-02", "pct": 0.74 }
+      ]
+    }
+  ],
+  "ranking": [
+    { "key": "SOXX", "label": "费城半导体", "pct": 48.99 },
+    { "key": "RSP", "label": "标普 500 等权", "pct": 16.83 }
+  ],
+  "skipped": []
+}
+```
+
+> 示例数据为虚构值（数值取自 2026-11-13 的实测结果，`points` 只列首两点示意）。
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `year` | integer | 实际计算年份 |
+| `base_date` | string\|null | 基准日（上年最后一个交易日）；无数据时为 `null` |
+| `base_label` | string | 基准说明文案，前端直接展示 |
+| `series[]` | array | 每条一个指数；`points` 按日期升序，首点恒为 `pct=0` |
+| `series[].color` | string | 后端固定分配的线色，**不随排名变化** |
+| `series[].base_close` | float | 基准日收盘价（分母） |
+| `series[].latest_pct` | float | 最新一天的 YTD 百分比 |
+| `ranking[]` | array | 按 `latest_pct` 降序，含 `key` / `label` / `pct` |
+| `skipped[]` | array | 基准日缺失等原因未参与计算的指数，附 `reason`；前端不应为它们画线 |
+
+**计算方式**：`pct = round((close / base_close − 1) × 100, 2)`，只读 `kline_indicators`，**不落库**。
 
 ---
 
@@ -1850,8 +1908,6 @@ assert stats["breakouts"] == len(breakouts)  # 各分组计数与 stats 一致
 |------|------|------|
 | `date` | string | 数据对应的交易日（YYYY-MM-DD） |
 | `indexes[]` | array | 固定 6 条（SPY / QQQ / DIA / IWM / SOXX / RSP） |
-| `spread.value` | float\|null | `SPY 温度 − QQQ 温度`；负值 = 标普相对更强 |
-| `spread.label` | string | 文案由后端给，前端不得自行拼 |
 | `gld_temp` / `btc_temp` | object\|null | 单资产温度，结构不变 |
 
 ### `indexes[]` 内字段
@@ -1958,43 +2014,42 @@ export function getMarketTemperatureHistory(days = 30) {
 
 **路由**：`/market-temperature`
 
-**页面结构（2026-11-10 起 — 按指数拆分）**：
+**页面结构（2026-11-14 起 — 三级导航 + YTD）**：
 
-1. **顶部视图切换**：`标普 500` / `纳指 100` / `标普-纳指温差` / `黄金` / `比特币`
-   - **不再有「美股大盘」合并视图**
-
-2. **指数视图（SPY 与 QQQ 共用同一模板）**
-   - Hero：该指数温度大字号 + 状态标签 + 建议动作
-   - 维度拆解：日线技术面 50% / 周线技术面 35% / 价格位置 15%（消费 `indexes[].dimensions[]`）
-   - 页脚：该指数建议仓位、数据日期、**另一个指数的分数**、杠杆提示、K 线跳转
-   - 技术指标卡片：指数点位 / 日RSI / 周RSI / MA200 偏离 / ATH 回撤 / 52 周位置
+1. **一级 tab（资产大类）**：`美股` / `黄金` / `比特币`
+2. **二级 tab（仅「美股」分组显示）**：6 个指数 + `今年以来走势`，共 7 个
+   - 标签取自后端 `indexes[].label`；切走再回来保留上次选中的二级 tab
+3. **指数视图**
+   - Hero：该指数温度 + 状态标签 + 建议动作 + `note` 提示条（SOXX/RSP/DIA 有）
+   - 维度拆解：日线 50% / 周线 35% / 价格位置 15%
+   - 页脚：该指数建议仓位、数据日期、杠杆提示、K 线跳转
+   - 技术指标卡片：**ETF 价格（代理）** / 日RSI / 周RSI / MA200 偏离 / ATH 回撤 / 52 周位置
    - 历史趋势图：该指数温度 + 建议仓位双轴折线
+4. **今年以来走势视图**
+   - 排名条：6 个指数按最新 YTD 降序，正负分色
+   - 多线图：6 条归一化曲线（颜色取后端 `series[].color`），0% 处虚线参考
+   - 底部标注基准日（`base_label`）
+5. **黄金 / 比特币视图**：结构不变，仍消费 `gld_temp` / `btc_temp`
 
-3. **温差视图**
-   - 大字号温差值（`spread.value`）+ 后端文案（`spread.label`）
-   - 两个指数温度与仓位并排对比
-   - 温差走势折线（零轴虚线，负值区=标普更强）
-
-4. **黄金 / 比特币视图**：结构不变，仍消费 `gld_temp` / `btc_temp`
-
-> ⚠️ **前端不得自行拼温差文案**：`标普相对更强 / 纳指相对更强` 由后端 `spread_label()` 给出，
-> 前端只负责按 `spread.value` 的正负上色。
+> ⚠️ **温度与 YTD 不可混读**：温度是恐慌程度（越高越该加仓），YTD 是动量（越高代表今年涨得越多）。
+> 两者可以矛盾，页面上已写明。
 
 ### 数据刷新策略
 
 | 场景 | 行为 |
 |------|------|
-| 页面加载 | 调用 `getMarketTemperature()` 获取最新；非 `indexes[]` 结构视为无数据 |
-| 历史曲线 | `getMarketTemperatureHistory()` 一次拿两条序列 + 温差 |
+| 页面加载 | 依次调用 `getMarketTemperature()`；非 `indexes[]` 结构视为无数据 |
+| 温度曲线 | `getMarketTemperatureHistory()` 一次拿 6 条序列 |
+| YTD 曲线 | `getIndexYtdPerformance()`，与温度历史并行请求 |
 | 数据为空 | 显示「暂无指数温度数据，请确认后端已运行 temperature 命令」 |
 | 自动刷新 | 不需要轮询，数据每日更新一次 |
 
 ### 前端无需计算
 
-所有评分、仓位建议、状态标签、温差文案均由后端完成。前端只做：
+所有评分、仓位建议、状态标签、提示文案、YTD 百分比与排名均由后端完成。前端只做：
 1. 调接口拿 JSON
 2. 根据 `composite_score` 查映射表得到颜色/文案
-3. 按 `spread.value` 符号给温差上色
+3. 按后端给的 `color` 画线、按 `pct` 正负上色
 
 ### 完整映射代码参考（JS — 2026-10-19 口径反转后）
 
