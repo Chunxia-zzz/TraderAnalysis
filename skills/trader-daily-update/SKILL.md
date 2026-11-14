@@ -137,10 +137,16 @@ cd /f/TraderAnalysis && .venv/Scripts/python.exe -m trader_analysis update > /tm
 
 ### ②③④ 温度 / 评分 / 信号（串联，约 2–5 分钟）
 
+> **温度必须带 `--scope all`**：6 个宽基指数 + 11 个行业板块。板块温度自 2026-11-14 上线，
+> 由 `temperature --scope sector` 写入 `market_temp_split`（`kind='sector'`）。
+> 漏掉它 → 板块轮动页停在旧日期，页面照常渲染、不报错，很难发现。
+
 ```bash
 cd /f/TraderAnalysis
 echo "########## TEMPERATURE ##########" > /tmp/steps.log
-.venv/Scripts/python.exe -m trader_analysis temperature >> /tmp/steps.log 2>&1
+# --scope all：指数 + 11 个行业板块。**不能省**——默认 index 只算 6 个宽基，
+# 板块温度会停在旧日期，板块页显示过期数据且不报错（比报错更难发现，2026-11-15 修正）
+.venv/Scripts/python.exe -m trader_analysis temperature --scope all >> /tmp/steps.log 2>&1
 echo "########## SCORE ##########" >> /tmp/steps.log
 .venv/Scripts/python.exe -m trader_analysis score >> /tmp/steps.log 2>&1
 echo "########## SCAN-SIGNALS ##########" >> /tmp/steps.log
@@ -159,7 +165,8 @@ echo "########## ALL DONE ##########" >> /tmp/steps.log
 > ✅ **中间日可以用 `--backfill` 补出来（10/17 实测）**，不必接受「只有两个点」：
 >
 > ```bash
-> .venv/Scripts/python.exe -m trader_analysis temperature --backfill 4   # 从 K 线回溯补最近 4 天
+> # 指数 + 板块一起回溯；只回溯指数会留下板块空档
+> .venv/Scripts/python.exe -m trader_analysis temperature --scope all --backfill 4
 > ```
 >
 > 10/17 用 `--backfill 4` 一次补出 10/13~10/16 四行，温度趋势立刻完整
