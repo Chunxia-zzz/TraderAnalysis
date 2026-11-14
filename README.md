@@ -180,7 +180,7 @@ trader-analysis run
 | `update` | 增量更新 K 线与指标（**默认只落已收盘 K 线**；`--allow-partial` 强制写盘中止） | ✓ |
 | `run` | 完整策略流程：增量更新 → 评分 → 模拟盘交易 | ✓ |
 | `score` | 纯本地评分：从 DB 读指标计算并写 `score_results`（支持 `--backfill N`） | ✗ |
-| `temperature` | **指数温度**：SPY/QQQ/DIA/IWM/SOXX/RSP 各一套 + 温差（支持 `--backfill N` / `--since YYYY-MM-DD`） | ✗ |
+| `temperature` | **温度**：6 宽基指数 + 11 行业板块各一套（`--scope index\|sector\|all`，支持 `--backfill N` / `--since YYYY-MM-DD`） | ✗ |
 | `scan-signals` | 扫描顶/底信号并落库（支持 `--backfill N`） | ✗ |
 | `scan-top` | 只扫顶背离预警（不依赖 OpenD） | ✗ |
 | `livermore` | 利弗莫尔关键点扫描（`--top` / `--all` / `--date` / `--persist` / `--backfill N`） | ✗ |
@@ -219,6 +219,8 @@ trader-analysis run
 | GET | `/api/market-temperature` | 六指数温度（+ 分组），附 GLD/BTC 资产温度 |
 | GET | `/api/market-temperature/history?start=2025-01-01` | 六指数温度序列（2025-01-01 起） |
 | GET | `/api/index-ytd-performance` | 六指数今年以来涨跌幅（基准=上年最后一个交易日收盘） |
+| GET | `/api/sector-rotation` | 11 行业板块温度 + RS + 四象限 + 广度 |
+| GET | `/api/sector-rotation/history` | 板块广度历史 + SPY + 各板块温度序列 |
 | GET | `/api/asset-temperature/history?asset=GLD&days=60` | 黄金/比特币资产温度历史 |
 | GET | `/api/position?env=real` | 实时持仓（**需 OpenD**） |
 | GET | `/api/position-states?code=US.AAPL` | 持仓状态（不传 code 返回所有非 EMPTY 持仓） |

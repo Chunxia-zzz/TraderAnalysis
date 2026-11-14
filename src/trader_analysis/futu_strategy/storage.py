@@ -261,6 +261,14 @@ def init_db() -> None:
     """建表（幂等），首次运行或数据库文件不存在时调用。"""
     conn = _get_conn()
     conn.executescript(_CREATE_TABLES_SQL)
+
+    # 2026-11-14（spec 006）：market_temp_split 增加 kind 列，区分宽基指数与行业板块。
+    # SQLite 不支持 `ADD COLUMN IF NOT EXISTS`，必须先查 PRAGMA 再决定是否 ALTER。
+    # 已有行会按 DEFAULT 自动填 'index'，无需回填。
+    existing = {row[1] for row in conn.execute("PRAGMA table_info(market_temp_split)")}
+    if "kind" not in existing:
+        conn.execute("ALTER TABLE market_temp_split ADD COLUMN kind TEXT DEFAULT 'index'")
+    conn.commit()
     conn.close()
 
 
@@ -455,16 +463,18 @@ def _upsert_market_temp_split_row(
     price_score: float | None = None,
     indicators: dict | None = None,
     detail_json: str | None = None,
+    kind: str = "index",
 ) -> None:
-    """单指数温度落库。同一 (date, code) 覆盖写，重复执行不产生新行（spec FR-008）。"""
+    """单指数/单板块温度落库。同一 (date, code) 覆盖写，重复执行不产生新行（spec 003 FR-008）。"""
     ind = indicators or {}
     conn = _get_conn()
     conn.execute(
         "INSERT OR REPLACE INTO market_temp_split "
         "(date, code, composite_score, target_position_pct, extreme_triggered, extreme_level, "
         "leverage_tool, market_status, action_suggestion, daily_tech_score, weekly_tech_score, "
-        "price_score, price, daily_rsi, weekly_rsi, ma200_dev, ath_drawdown, pos_52w, detail_json) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "price_score, price, daily_rsi, weekly_rsi, ma200_dev, ath_drawdown, pos_52w, detail_json, "
+        "kind) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             date,
             code,
@@ -485,14 +495,15 @@ def _upsert_market_temp_split_row(
             ind.get("ath_drawdown"),
             ind.get("pos_52w"),
             detail_json,
+            kind,
         ),
     )
     conn.commit()
     conn.close()
 
 
-def upsert_market_temp_split(date: str, code: str, result: dict) -> None:
-    """写入一条完整的单指数温度记录（来自 market_scorer.compute_index_temperature）。"""
+def upsert_market_temp_split(date: str, code: str, result: dict, kind: str = "index") -> None:
+    """写入一条完整的单指数/单板块温度记录（来自 compute_index_temperature / sector_scorer）。"""
     dims = {d["key"]: d["score"] for d in result.get("dimensions", [])}
     _upsert_market_temp_split_row(
         date=date,
@@ -509,29 +520,54 @@ def upsert_market_temp_split(date: str, code: str, result: dict) -> None:
         price_score=dims.get("price_position"),
         indicators=result.get("indicators", {}),
         detail_json=json.dumps(result.get("detail", {}), ensure_ascii=False),
+        kind=kind,
     )
 
 
-def upsert_market_temp_split_point(index_key: str, point: dict) -> None:
-    """写入一条历史温度点（回算用，只有综合分与仓位，无明细）。"""
-    from trader_analysis.futu_strategy.market_scorer import _INDEX_CONFIGS
+def upsert_market_temp_split_point(
+    index_key: str,
+    point: dict,
+    kind: str = "index",
+    indicators: dict | None = None,
+) -> None:
+    """写入一条历史温度点（回算用）。
 
-    cfg = _INDEX_CONFIGS.get(index_key, {})
+    `indicators` 可选：板块广度历史需要 `ma200_dev`，指数回算可留空。
+    """
+    if kind == "sector":
+        from trader_analysis.futu_strategy.sector_scorer import SECTOR_CONFIGS
+
+        cfg = SECTOR_CONFIGS.get(index_key, {})
+    else:
+        from trader_analysis.futu_strategy.market_scorer import _INDEX_CONFIGS
+
+        cfg = _INDEX_CONFIGS.get(index_key, {})
+
     _upsert_market_temp_split_row(
         date=point["date"],
         code=cfg.get("code_daily", index_key),
         composite_score=point.get("composite_score"),
         target_position_pct=point.get("target_position_pct"),
+        indicators=indicators,
+        kind=kind,
     )
 
 
-def query_latest_market_temp_split() -> list[dict]:
-    """返回最新数据日的所有指数温度记录（每个指数一条），按 code 升序。"""
+def query_latest_market_temp_split(kind: str = "index") -> list[dict]:
+    """返回最新数据日的温度记录（每标的一条），按 code 升序。
+
+    `kind='index'` 只返宽基指数（默认值，保持既有调用方行为不变）；
+    `kind='sector'` 只返 11 个行业板块（spec 006）。
+
+    ⚠️ MAX(date) 子查询也必须带 `kind` 过滤：否则某一类回算到更晚的日期时，
+    另一类会查出空结果。
+    """
     conn = _get_conn()
     rows = conn.execute(
         "SELECT * FROM market_temp_split "
-        "WHERE date = (SELECT MAX(date) FROM market_temp_split) "
-        "ORDER BY code"
+        "WHERE kind = ? AND date = (SELECT MAX(date) FROM market_temp_split WHERE kind = ?) "
+        "ORDER BY code",
+        (kind, kind),
     ).fetchall()
     conn.close()
     result = []
@@ -552,13 +588,20 @@ def query_market_temp_split_history(
     start_date: str | None = None,
     code: str | None = None,
     end_date: str | None = None,
+    kind: str | None = "index",
 ) -> list[dict]:
-    """查拆分温度历史（日期升序）。start_date=None 时返回全部。"""
+    """查拆分温度历史（日期升序）。
+
+    `kind` 默认 `'index'`（既有调用方行为不变）；传 `'sector'` 查板块；传 `None` 查全部。
+    """
     sql = (
         "SELECT date, code, composite_score, target_position_pct, extreme_level, market_status "
         "FROM market_temp_split WHERE 1=1"
     )
     params: list = []
+    if kind is not None:
+        sql += " AND kind = ?"
+        params.append(kind)
     if start_date:
         sql += " AND date >= ?"
         params.append(start_date)
@@ -574,6 +617,31 @@ def query_market_temp_split_history(
     rows = conn.execute(sql, tuple(params)).fetchall()
     conn.close()
     return [dict(r) for r in rows]
+
+
+def query_sector_breadth_history(start_date: str | None = None) -> list[dict]:
+    """板块广度历史：每日「MA200 偏离为正」的板块个数（0~11）。
+
+    只统计 `kind='sector'` 且 `ma200_dev IS NOT NULL` 的行。
+    回算时若没写 `ma200_dev`，该日不会出现在结果里（不伪造 0）。
+    """
+    sql = (
+        "SELECT date, "
+        "SUM(CASE WHEN ma200_dev > 0 THEN 1 ELSE 0 END) AS above, "
+        "COUNT(*) AS total "
+        "FROM market_temp_split "
+        "WHERE kind = 'sector' AND ma200_dev IS NOT NULL"
+    )
+    params: list = []
+    if start_date:
+        sql += " AND date >= ?"
+        params.append(start_date)
+    sql += " GROUP BY date ORDER BY date ASC"
+
+    conn = _get_conn()
+    rows = conn.execute(sql, tuple(params)).fetchall()
+    conn.close()
+    return [{"date": r[0], "above": int(r[1]), "total": int(r[2])} for r in rows]
 
 
 def query_panic_composite_map() -> dict[str, float]:
@@ -606,8 +674,8 @@ def query_latest_panic_composite() -> float | None:
     conn = _get_conn()
     row = conn.execute(
         "SELECT AVG(composite_score) FROM market_temp_split "
-        "WHERE code IN ('US.SPY', 'US.QQQ') "
-        "AND date = (SELECT MAX(date) FROM market_temp_split)"
+        "WHERE code IN ('US.SPY', 'US.QQQ') AND kind = 'index' "
+        "AND date = (SELECT MAX(date) FROM market_temp_split WHERE kind = 'index')"
     ).fetchone()
     if not row or row[0] is None:
         row = conn.execute(

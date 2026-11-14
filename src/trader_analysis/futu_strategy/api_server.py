@@ -22,6 +22,13 @@ from trader_analysis.futu_strategy.market_scorer import (
     compute_asset_temperature,
     compute_index_ytd,
 )
+from trader_analysis.futu_strategy.sector_scorer import (
+    SECTOR_CONFIGS,
+    SECTOR_HISTORY_START,
+    SECTOR_KEYS,
+    compute_breadth_history,
+    compute_sector_rotation,
+)
 from trader_analysis.futu_strategy.stock_info_fetcher import fetch_stock_info
 
 app = FastAPI(title="Strategy Indicators API")
@@ -575,6 +582,62 @@ def get_index_ytd_performance(
     见 `specs/005-ytd-index-performance/`。
     """
     return compute_index_ytd(year)
+
+
+@app.get("/api/sector-rotation")
+def get_sector_rotation():
+    """11 个行业板块的温度 + 相对强度 + 四象限归类 + 广度（spec 006）。
+
+    与 6 个宽基指数**同算法、同阈值**，因此板块温度可与指数温度直接比大小。
+    RS = 板块 / SPY，20 日变化为正表示资金在流入、跑赢大盘。
+    温度衡量恐慌程度，RS 衡量相对强弱 —— 两者独立，不可互相替代。
+    """
+    return compute_sector_rotation()
+
+
+@app.get("/api/sector-rotation/history")
+def get_sector_rotation_history(
+    days: int = Query(default=465, ge=1, le=600, description="回溯交易日数"),
+    start: str = Query(
+        default=SECTOR_HISTORY_START,
+        description="起始日期 YYYY-MM-DD；早于 2025-01-01 一律按 2025-01-01 处理",
+    ),
+):
+    """板块广度历史 + SPY 收盘 + 各板块温度序列。
+
+    广度取自回算落库的 `ma200_dev`，不实时计算（469 天 × 11 只实时算太慢）。
+    """
+    floor = max(start or SECTOR_HISTORY_START, SECTOR_HISTORY_START)
+    payload = compute_breadth_history(start_date=floor)
+    payload["breadth"] = payload["breadth"][-days:]
+    payload["spy"] = payload["spy"][-days:]
+
+    rows = storage.query_market_temp_split_history(start_date=floor, kind="sector")
+
+    series_map: dict[str, list[dict]] = {key: [] for key in SECTOR_KEYS}
+    for row in rows:
+        for key in SECTOR_KEYS:
+            if row["code"] == SECTOR_CONFIGS[key]["code_daily"]:
+                series_map[key].append(
+                    {
+                        "date": row["date"],
+                        "composite_score": row["composite_score"],
+                        "target_position_pct": row["target_position_pct"],
+                    }
+                )
+                break
+
+    payload["series"] = [
+        {
+            "key": key,
+            "code": SECTOR_CONFIGS[key]["code_daily"],
+            "label": SECTOR_CONFIGS[key]["label"],
+            "note": SECTOR_CONFIGS[key].get("note"),
+            "points": series_map[key][-days:],
+        }
+        for key in SECTOR_KEYS
+    ]
+    return payload
 
 
 @app.get("/api/asset-temperature/history")

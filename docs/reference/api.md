@@ -89,6 +89,8 @@ Swagger UI：`http://localhost:8000/docs`
 | GET | `/api/market-temperature` | **六指数温度**（SPY/QQQ/DIA/IWM/SOXX/RSP），附 GLD/BTC 单资产温度 | **MarketTemperature.vue** |
 | GET | `/api/market-temperature/history` | 六指数温度序列（2025-01-01 起） | **MarketTemperature.vue（趋势图）** |
 | GET | `/api/index-ytd-performance` | 六指数今年以来涨跌幅（基准=上年末收盘） | **MarketTemperature.vue（YTD 走势图）** |
+| GET | `/api/sector-rotation` | 11 行业板块温度 + RS + 四象限 + 广度 | **SectorRotation.vue** |
+| GET | `/api/sector-rotation/history` | 板块广度历史 + SPY + 各板块温度序列 | **SectorRotation.vue（广度图 / 温度图）** |
 | GET | `/api/asset-temperature/history` | 单资产（GLD/BTC）历史温度评分序列（实时计算） | **MarketTemperature.vue（黄金/比特币视图）** |
 | GET | `/api/tp-sl` | 止盈止损自动计算（ATR+支撑/阻力） | ScoresOverview.vue |
 | GET | `/api/backtest/run` | 信号回测（5 种策略模式） | **Backtest.vue** |
@@ -1191,6 +1193,148 @@ export const getAssetTemperatureHistory = (asset, days = 60) =>
 | `skipped[]` | array | 基准日缺失等原因未参与计算的指数，附 `reason`；前端不应为它们画线 |
 
 **计算方式**：`pct = round((close / base_close − 1) × 100, 2)`，只读 `kline_indicators`，**不落库**。
+
+---
+
+### GET `/api/sector-rotation`
+
+11 个行业板块的最新快照：温度、位置字段、相对强度、四象限归类、广度。
+
+> **2026-11-14 新增（spec 006）**。板块温度与 6 个宽基指数**同算法、同阈值**，
+> 因此板块温度可与指数温度直接比大小。全部为 SPDR ETF 代理（富途无行业指数行情）。
+> 详见 `docs/modules/sector-rotation.md`。
+
+**请求参数**：无
+
+**响应 200**
+
+```json
+{
+  "date": "2026-11-13",
+  "sectors": [
+    {
+      "key": "XLK",
+      "code": "US.XLK",
+      "label": "科技",
+      "note": null,
+      "data_insufficient": false,
+      "composite_score": 73.7,
+      "target_position_pct": 84.0,
+      "market_status": "偏悲观",
+      "action_suggestion": "积极加仓",
+      "extreme_triggered": false,
+      "extreme_level": "none",
+      "leverage_tool": "none",
+      "vs_ma50_pct": -9.0,
+      "vs_ma200_pct": -0.15,
+      "ma50_above_ma200": true,
+      "ath_drawdown_pct": 16.22,
+      "pos_52w": 0.571,
+      "rs_change_20d": -6.1,
+      "quadrant": { "key": "oversold_weakening", "label": "超卖走弱" },
+      "dimensions": [
+        { "key": "daily_tech", "label": "日线技术面", "score": 67.6, "weight": 0.5 },
+        { "key": "weekly_tech", "label": "周线技术面", "score": 86.3, "weight": 0.35 },
+        { "key": "price_position", "label": "价格位置", "score": 64.5, "weight": 0.15 }
+      ],
+      "indicators": {
+        "price": 170.28, "daily_rsi": 40.9, "weekly_rsi": 32.4,
+        "ma200_dev": -0.0015, "ath_drawdown": 0.1622, "pos_52w": 0.571
+      }
+    }
+  ],
+  "breadth": { "ma200_above": 8, "total": 11 },
+  "ranking": [ { "key": "XLK", "label": "科技", "composite_score": 73.7 } ],
+  "notes": {
+    "temperature": "温度越高 = 越恐慌 = 均值回归空间越大；与宽基指数同算法、同阈值",
+    "rs": "RS = 板块 / SPY，20 日变化为正表示资金在流入、跑赢大盘",
+    "quadrant": "阈值：温度 60 / RS20 的 0 轴；象限判定在后端统一完成，前端不重算",
+    "threshold_shared": "板块与宽基共用同一套阈值（ATH 15% / MA200 ±15%），波动大的板块（能源/原材料/科技）会系统性偏高、防御类偏低"
+  }
+}
+```
+
+> 示例 `sectors` 只列 1 条，实际固定 11 条（`SECTOR_KEYS` 顺序）。
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `date` | string | 数据日（各板块最新交易日的最大值） |
+| `sectors[]` | array | **固定 11 条**，顺序即 `SECTOR_KEYS` |
+| `sectors[].key` | string | `XLK`/`XLF`/`XLV`/`XLY`/`XLP`/`XLE`/`XLI`/`XLB`/`XLU`/`XLRE`/`XLC` |
+| `sectors[].note` | string\|null | 口径提示；`XLE` / `XLB` 非空（高波动周期），其余 `null` |
+| `sectors[].data_insufficient` | bool | 日线不足 200 根时为 `true`，此时 `composite_score` 为 `null` |
+| `sectors[].composite_score` | float\|null | 温度 0~100，与指数温度同一套算法与阈值 |
+| `sectors[].vs_ma50_pct` | float\|null | 相对 MA50 偏离（%） |
+| `sectors[].vs_ma200_pct` | float\|null | 相对 MA200 偏离（%） |
+| `sectors[].ma50_above_ma200` | bool\|null | 趋势排列；数据不足为 `null` |
+| `sectors[].ath_drawdown_pct` | float\|null | 距历史最高收盘的回撤（%，正数） |
+| `sectors[].pos_52w` | float\|null | 52 周区间位置 0~1 |
+| `sectors[].rs_change_20d` | float\|null | **RS = 板块/SPY 的 20 日变化率（%）**；不足 21 点为 `null` |
+| `sectors[].quadrant` | object | `{key, label}`；`key` 为 `oversold_improving` / `oversold_weakening` / `strong_improving` / `strong_weakening` / `unknown` |
+| `breadth.ma200_above` | int | 11 个板块中 MA200 偏离为正的个数（0~11） |
+| `breadth.total` | int | 有效板块总数（数据不足的不计） |
+| `ranking[]` | array | 按 `composite_score` 降序 |
+| `notes` | object | 四条口径说明文案，前端直接展示，不得自拼 |
+
+**四象限方位**（图上）：温度向右增大，所以「超卖」在**右侧**。
+
+| key | 条件 | 标签 | 方位 |
+|---|---|---|---|
+| `oversold_improving` | 温度 ≥ 60 且 RS20 > 0 | 超卖转强 | 右上 |
+| `oversold_weakening` | 温度 ≥ 60 且 RS20 ≤ 0 | 超卖走弱 | 右下 |
+| `strong_improving` | 温度 < 60 且 RS20 > 0 | 强势跑赢 | 左上 |
+| `strong_weakening` | 温度 < 60 且 RS20 ≤ 0 | 强势转弱 | 左下 |
+
+---
+
+### GET `/api/sector-rotation/history`
+
+板块广度历史 + SPY 收盘序列 + 各板块温度序列。
+
+**请求参数**
+
+| 参数 | 位置 | 类型 | 默认值 | 约束 | 说明 |
+|------|------|------|--------|------|------|
+| `days` | query | `integer` | `465` | 1 ≤ days ≤ 600 | 回溯交易日数 |
+| `start` | query | `string` | `2025-01-01` | — | 起始日期；早于 2025-01-01 一律按 2025-01-01 处理 |
+
+**响应 200**
+
+```json
+{
+  "start": "2025-01-01",
+  "total": 11,
+  "breadth": [
+    { "date": "2025-01-02", "above": 8, "total": 11 },
+    { "date": "2026-11-13", "above": 8, "total": 11 }
+  ],
+  "spy": [
+    { "date": "2025-01-02", "close": 588.2 }
+  ],
+  "series": [
+    {
+      "key": "XLK", "code": "US.XLK", "label": "科技", "note": null,
+      "points": [
+        { "date": "2025-01-02", "composite_score": 42.1, "target_position_pct": 60.9 }
+      ]
+    }
+  ]
+}
+```
+
+> 示例 `breadth` 与 `spy` 只列首末两点，实际各 465 点；`series` 固定 11 条。
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `start` | string | 实际生效的起始日（已夹断到 2025-01-01） |
+| `total` | int | 板块总数（11） |
+| `breadth[]` | array | 每日广度：`above` = MA200 上方个数，`total` = 当日有效板块数 |
+| `spy[]` | array | SPY 收盘，供广度图右轴叠加 |
+| `series[]` | array | 11 条板块温度序列，`points` 按日期升序 |
+| `series[].note` | string\|null | 同 `/api/sector-rotation` |
+
+**计算方式**：温度取自 `market_temp_split`（`kind='sector'`，回算时写入）；
+广度在同表按 `ma200_dev > 0` 统计，`ma200_dev` 为 `NULL` 的日期不出现（不伪造 0）。
 
 ---
 

@@ -299,11 +299,23 @@ def temperature(
     since: str = typer.Option(
         "", help="回溯起始日期 YYYY-MM-DD（与 --backfill 互斥；阈值前的历史已被冻结）"
     ),
+    scope: str = typer.Option(
+        "index", help="计算范围：index（6 个宽基指数）/ sector（11 个行业板块）/ all"
+    ),
 ) -> None:
-    """计算指数温度评分（6 个指数各一套三维 50/35/15，各给各的仓位建议）。"""
+    """计算温度评分（三维 50/35/15，各给各的仓位建议）。
+
+    - `--scope index`（默认）：6 个宽基指数，行为与之前完全一致
+    - `--scope sector`：11 个行业板块（与指数同算法、同阈值，可跨类比大小）
+    - `--scope all`：两者都算
+    """
     from trader_analysis.futu_strategy.market_scorer import (
         backfill_index_temperatures,
         calculate_index_temperatures,
+    )
+    from trader_analysis.futu_strategy.sector_scorer import (
+        backfill_sector_temperatures,
+        calculate_sector_temperatures,
     )
     from trader_analysis.futu_strategy.storage import init_db
 
@@ -311,40 +323,85 @@ def temperature(
         typer.echo("--backfill 与 --since 不能同时使用", err=True)
         raise typer.Exit(code=1)
 
+    if scope not in ("index", "sector", "all"):
+        typer.echo(f"无效的 --scope: {scope}（可选 index / sector / all）", err=True)
+        raise typer.Exit(code=1)
+
+    do_index = scope in ("index", "all")
+    do_sector = scope in ("sector", "all")
+
     init_db()
 
     if backfill > 0:
-        typer.echo(f"回溯计算最近 {backfill} 个交易日的指数温度...")
-        count = backfill_index_temperatures(days=backfill)
-        typer.echo(f"回溯完成，写入 {count} 行（每指数一行）")
+        if do_index:
+            typer.echo(f"回溯计算最近 {backfill} 个交易日的指数温度...")
+            count = backfill_index_temperatures(days=backfill)
+            typer.echo(f"  指数回溯完成，写入 {count} 行（每指数一行）")
+        if do_sector:
+            typer.echo(f"回溯计算最近 {backfill} 个交易日的板块温度...")
+            count = backfill_sector_temperatures(days=backfill)
+            typer.echo(f"  板块回溯完成，写入 {count} 行（每板块一行）")
         typer.echo("")
     elif since:
-        typer.echo(f"回溯计算 {since} 起的指数温度...")
-        count = backfill_index_temperatures(start_date=since)
-        typer.echo(f"回溯完成，写入 {count} 行（每指数一行）")
+        if do_index:
+            typer.echo(f"回溯计算 {since} 起的指数温度...")
+            count = backfill_index_temperatures(start_date=since)
+            typer.echo(f"  指数回溯完成，写入 {count} 行（每指数一行）")
+        if do_sector:
+            typer.echo(f"回溯计算 {since} 起的板块温度...")
+            count = backfill_sector_temperatures(start_date=since)
+            typer.echo(f"  板块回溯完成，写入 {count} 行（每板块一行）")
         typer.echo("")
 
-    result = calculate_index_temperatures()
+    if do_index:
+        result = calculate_index_temperatures()
 
-    typer.echo(f"日期: {result['date']}")
-    for item in result["indexes"]:
-        if item.get("data_insufficient"):
-            typer.echo(f"{item['key']:4s} 数据不足：{item.get('reason')}")
-            continue
-        typer.echo(
-            f"{item['key']:4s} {item['composite_score']:5.1f} "
-            f"{item['market_status']}/{item['action_suggestion']} "
-            f"仓位 {item['target_position_pct']:.1f}%"
-        )
-        typer.echo("     ── 维度拆解 ──")
-        for dim in item["dimensions"]:
-            typer.echo(f"       {dim['label']:6s} [{dim['weight']:.0%}]  {dim['score']:.1f}")
-        if item["extreme_triggered"]:
-            # 逐行打印，避免单行超过 100 字符（ruff E501）
+        typer.echo(f"日期: {result['date']}")
+        for item in result["indexes"]:
+            if item.get("data_insufficient"):
+                typer.echo(f"{item['key']:4s} 数据不足：{item.get('reason')}")
+                continue
             typer.echo(
-                f"       [极端层已触发:{item['extreme_level']}] "
-                f"杠杆工具: {item['leverage_tool']}"
+                f"{item['key']:4s} {item['composite_score']:5.1f} "
+                f"{item['market_status']}/{item['action_suggestion']} "
+                f"仓位 {item['target_position_pct']:.1f}%"
             )
+            typer.echo("     ── 维度拆解 ──")
+            for dim in item["dimensions"]:
+                typer.echo(f"       {dim['label']:6s} [{dim['weight']:.0%}]  {dim['score']:.1f}")
+            if item["extreme_triggered"]:
+                # 逐行打印，避免单行超过 100 字符（ruff E501）
+                typer.echo(
+                    f"       [极端层已触发:{item['extreme_level']}] "
+                    f"杠杆工具: {item['leverage_tool']}"
+                )
+
+    if do_sector:
+        rotation = calculate_sector_temperatures()
+
+        typer.echo("")
+        typer.echo(f"日期: {rotation['date']}  （11 个行业板块）")
+        for item in rotation["sectors"]:
+            if item.get("data_insufficient"):
+                typer.echo(f"{item['key']:5s} 数据不足：{item.get('reason')}")
+                continue
+            rs = item["rs_change_20d"]
+            rs_txt = f"{rs:+.1f}%" if rs is not None else "—"
+            typer.echo(
+                f"{item['key']:5s} {item['composite_score']:5.1f} "
+                f"{item['market_status']}/{item['action_suggestion']} "
+                f"仓位 {item['target_position_pct']:.1f}%"
+            )
+            typer.echo(
+                f"      vsMA50 {item['vs_ma50_pct']:+.1f}%  "
+                f"vsMA200 {item['vs_ma200_pct']:+.1f}%  "
+                f"距ATH {item['ath_drawdown_pct']:.1f}%  "
+                f"RS20 {rs_txt}  [{item['quadrant']['label']}]"
+            )
+        breadth = rotation["breadth"]
+        typer.echo(
+            f"广度: {breadth['ma200_above']}/{breadth['total']} 个板块在 MA200 上方"
+        )
 
 
 
