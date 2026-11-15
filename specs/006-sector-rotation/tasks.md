@@ -124,3 +124,20 @@
 
 **未做（等指令）**：push、线上部署、`scp` DB（本次新增 5159 行板块温度 + 12 只 K 线，
 上线时必须同步数据库，否则页面同样会报「暂无数据」）。
+
+
+---
+
+## 上线记录（2026-11-15）
+
+| 项 | 值 |
+|---|---|
+| 部署顺序 | **前端先、后端后**（先推后端会让线上 004 前端读 `data.spread` 白屏） |
+| 前端 | `602ebd5`，42s 完成，产物 `SectorRotation-CX2fVXWi.js` / `MarketTemperature-CE-ioCz9.js` |
+| 后端 | `baeb02f`，3m33s 完成，`grep -c sector-rotation` = 2，service active |
+| 数据 | `scp` DB 97,296,384 字节（旧库留 `.pre-006`）；**新表不随代码部署，这一步漏了就报「暂无数据」** |
+| 线上接口 | market-temperature 0.15s / ytd 0.29s / sector-rotation 0.24s / history 0.28s |
+| 线上走查 | 温度页 7 小 tab + 温度 52.7；YTD 6 排名（SOXX +48.99%）；板块页 11 行 / 3 图 / 广度 8/11；0 控制台错误 |
+
+**这次顺手修掉的一个隐患**：日更 skill 原用裸 `temperature`（默认 `--scope index`），
+跑一次日更板块温度就停在旧日期且页面不报错。已在 `baeb02f` 改为 `--scope all`。
