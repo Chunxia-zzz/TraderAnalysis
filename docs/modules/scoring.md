@@ -28,7 +28,7 @@
 
 - scorer.py **不做任何指标计算**，只从 DB 读取预计算好的指标值做连续映射
 - 每个维度独立计算 [0, 1] 的得分，再乘以对应权重，最终加权求和
-- 大盘温度加成：从 `market_score` 表读取最新综合评分，`composite > 60`（恐慌，2026-10-19 口径反转）时最多额外 +15 分
+- 大盘温度加成：由 `cli.py` / `runner.py` 调 `storage.query_panic_composite_map()` / `query_latest_panic_composite()` 取数后，作为 `market_composite` 参数传给 `calculate_score()`（`scorer.py` 本身不读表）。取数**优先 `market_temp_split` 表中 SPY/QQQ 两指数的算术平均**，拆分表没有的日期（2025-01-01 以前）才回落到已冻结的 `market_score`；`composite > 60`（恐慌，2026-10-19 口径反转）时最多额外 +15 分
 - `--backfill N` 模式：滑窗逐日计算历史评分，不覆盖已有数据
 
 ---

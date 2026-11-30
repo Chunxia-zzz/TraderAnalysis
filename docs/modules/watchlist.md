@@ -41,7 +41,7 @@
 |------|------|------|
 | **市场** | 美股（US）为主，港股（HK）少量 | 仅纳入富途 OpenD 可获取行情的市场 |
 | **市值** | 大市值龙头为主，目标 ≥ $50B | 避免小盘股流动性差、波动剧烈、易操纵 |
-| **行业覆盖** | 覆盖主要行业板块，每板块选龙头 1~3 只 | 11 个分类（`watchlist.json` 的 `categories` 去重口径）：MAG7、强势半导体、存储、光通信、云、太空、加密、中概、防守消费股、新兴市场、大盘黄金比特币 |
+| **行业覆盖** | 覆盖主要行业板块，每板块选龙头 1~3 只 | 分类按 SQLite `watchlist` 表 `category` 字段**动态聚合**（不再是固定 11 类，也不再读已删除的 `watchlist.json`）；下列 MAG7 / 强势半导体 / 存储 / 光通信 / 云 / 太空 / 加密 / 中概 / 防守消费股 / 新兴市场 / 大盘黄金比特币是 2026-08 设计时的分类示例，不是当前固定枚举 |
 | **可估值** | 有晨星公允价值或分析师目标价 | 否则无法计算折价率，无法纳入低估做多筛选 |
 | **数据可得** | 富途 OpenD 能稳定拉取日线/周线 K 线 | 数据是评分、道氏趋势、信号检测的前提 |
 
@@ -55,6 +55,7 @@
 | **无晨星/分析师覆盖的小盘股** | 无法估值，超出「不懂不做」的能力圈 |
 
 > 2026-08-20 据此规则清理：剔除杠杆/重复 ETF（YINN、SOXL、KORU、HK.07709、GDXU、EUV、FOTO 等），标的池缩减至 **195 只**（2026-10-12 实测 `watchlist` 表 195 行）。
+> ⚠️ 这是**当时的快照值，不是固定常量**；标的池可通过 API 增删改，2026-11-30 本地快照为 **198 只**。
 
 #### 1.4.3 动态维护
 
@@ -401,31 +402,15 @@ POST /api/watchlist/batch
 
 ---
 
-### 3.2 已实现但未接入路由的选股能力
+### 3.2 条件选股 —— 已删除（2026-11-30）
 
-> 下列能力已在 `stock_info_fetcher.py` 中实现，但**当前没有对应的 FastAPI 路由**（`api_server.py` 未注册 `/api/stock-filter/*` 端点）。属规划中，见 §11 优先级。
+> ~~本节原描述「已在 `stock_info_fetcher.py` 实现、但未接入 FastAPI 路由」的条件选股能力。~~
+> 按 2026-11-30 决策，**条件选股已彻底下线**：`search_stocks()` 函数已删除（无路由、无调用方、
+> 前端 `StockFilter.vue` 早已删除）。本节保留仅为说明演进过程，**不再代表当前实现**。
 
-#### 3.2.1 条件选股函数 `search_stocks()`
+~~#### 3.2.1 条件选股函数 `search_stocks()`~~（已删除）
 
-条件选股逻辑已就绪，签名如下：
-
-```python
-def search_stocks(
-    market: str = "US",
-    min_market_cap: float | None = None,
-    max_pe: float | None = None,
-    min_price: float | None = None,
-    sector: str | None = None,
-) -> list[dict]:
-    """条件选股。OpenD 离线时抛 OpenDNotConnected。"""
-```
-
-- `min_market_cap` 单位为**亿美元**，内部换算为富途的元（`× 1e8`）
-- `sector` 仅原样回填到结果，不作为筛选条件
-- 返回 `list[dict]`，每项含 `code / ticker / name / market / sector / industry / market_cap / trailing_pe / current_price`
-- 依赖富途 OpenD 在线；离线时抛 `OpenDNotConnected`
-
-> 说明：`search_stocks()` 内部**未**附加 `in_watchlist` 之类的"是否已在池中"标记；若未来接入路由，需要端点层自行补算。
+~~`min_market_cap` 单位为亿美元、`sector` 仅回填不筛选、返回 `code/ticker/name/market/sector/...` 等语义随函数一并删除。~~
 
 #### 3.2.2 单股信息预览
 
@@ -514,7 +499,7 @@ def get_watchlist() -> list[str]:
 |------|------|------|
 | `get_stock_basicinfo()` | 获取股票基础信息（名称、行业、上市日期） | 不消耗行情额度 |
 | `get_market_snapshot()` | 获取实时快照（价格、市值、PE） | 消耗额度 |
-| `get_stock_filter()` | 条件选股 | 按条件筛选 |
+| ~~`get_stock_filter()`~~ | ~~条件选股~~ | **已删除**（2026-11-30，`search_stocks()` 移除） |
 
 ### 5.2 接口封装
 
@@ -535,17 +520,6 @@ def fetch_stock_info(code: str) -> dict | None:
     from futu import RET_OK, Market as FutuMarket
     # 返回: {name, sector, industry, listing_date, market_cap, trailing_pe, ...}
     ...
-
-def search_stocks(
-    market: str = "US",
-    min_market_cap: float | None = None,
-    max_pe: float | None = None,
-    min_price: float | None = None,
-    sector: str | None = None,
-) -> list[dict]:
-    """条件选股，返回候选列表。OpenD 离线时抛 OpenDNotConnected。"""
-    from futu import RET_OK, FilterType, Market, SimpleFilter, StockFilter
-    ...
 ```
 
 ### 5.3 富途连接要求
@@ -558,7 +532,7 @@ def search_stocks(
 
 富途 OpenD 不在线时：
 - `POST /api/watchlist` — 仍可新增，但 `fetch_stock_info()` 返回 `None`，name 回退为 ticker，sector/industry 为空
-- `search_stocks()` — 抛 `OpenDNotConnected`（当前**无对应 HTTP 路由**，因此不涉及任何 HTTP 状态码）
+- ~~`search_stocks()`~~ — 已删除（2026-11-30，条件选股下线）
 - `refresh-snapshot` — `fetch_snapshot_batch()` 返回空字典，全部计入 `failed`
 - 其他 CRUD 操作不受影响（纯 SQLite 读写）
 
@@ -625,7 +599,7 @@ if sync_fields:
 ```
 src/trader_analysis/futu_strategy/
 ├── watchlist_storage.py      # watchlist 表 CRUD
-├── stock_info_fetcher.py     # 富途基础信息/选股接口封装
+├── stock_info_fetcher.py     # 富途基础信息/快照接口封装（选股已删除）
 └── ...
 ```
 
@@ -660,7 +634,7 @@ src/trader_analysis/
 | PATCH 包含只读字段 | 返回 **200**，body `{"data": null, "message": "Fields not editable: xxx"}`（非 400） |
 | PATCH 传入未知字段 | 静默忽略（不在 `EDITABLE_FIELDS` 中则不更新） |
 | 富途 OpenD 离线时新增 | 降级：`fetch_stock_info()` 返回 None，name=ticker，行业字段空 |
-| 富途 OpenD 离线时选股 | `search_stocks()` 抛 `OpenDNotConnected`（当前无 HTTP 路由，无 503 行为） |
+| ~~富途 OpenD 离线时选股~~ | ~~`search_stocks()` 抛 `OpenDNotConnected`~~ **已删除**（2026-11-30） |
 | 批量新增部分失败 | 返回成功/跳过列表，不全量回滚 |
 | POST body 非法（tags 非数组、数值传字符串） | `WatchlistAddRequest` 经 Pydantic 校验，返回 422 |
 | PATCH body 非法（类型错误） | PATCH 的 body 为裸 `dict`（`body: dict`），**无 Pydantic 校验，不会 422** |
@@ -671,11 +645,11 @@ src/trader_analysis/
 
 | 操作 | 数据量 | 预期耗时 |
 |------|--------|---------|
-| 查询列表（195 股） | 195 行 | < 10ms |
+| 查询列表 | 按 `watchlist` 表当前行数（2026-11-30 为 198） | < 10ms |
 | 单条 CRUD | 1 行 | < 5ms |
-| refresh-snapshot（195 股） | 195 次富途调用 | ~20-40s（含限频） |
-| 条件选股 | 富途返回最多 200 条 | 1-3s |
-| migrate-watchlist | 49 条插入（watchlist.json 全部条目） | < 100ms |
+| refresh-snapshot | 每只标的一次富途调用，数量同上 | ~20-40s（含限频，随标的数变化） |
+| ~~条件选股~~ | ~~富途返回最多 200 条~~ | **已删除**（2026-11-30，`search_stocks()` 移除） |
+| ~~migrate-watchlist~~ | ~~49 条插入（watchlist.json 全部条目）~~ | **命令已删除**（2026-11-01），本节为历史记录 |
 
 ---
 
@@ -684,7 +658,7 @@ src/trader_analysis/
 | 阶段 | 范围 | 验收标准 |
 |------|------|---------|
 | **P0** | 建表 + 迁移 + 基础 CRUD API | GET/POST/PATCH/DELETE 可用，现有模块不受影响 |
-| **P1** | 富途信息填充 + 选股函数 `search_stocks()` | 新增标的时自动填充名称/行业（选股函数已就绪，HTTP 路由仍在规划中） |
+| **P1** | 富途信息填充 | 新增标的时自动填充名称/行业（选股能力已删除，见 §3.2） |
 | **P2** | refresh-snapshot + CLI | 静态字段定期刷新 |
 | **P3** | 基本面模块写入协同 | fundamental 模块可同步数据到 watchlist |
 

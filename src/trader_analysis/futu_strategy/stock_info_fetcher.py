@@ -1,7 +1,7 @@
-"""富途股票信息获取与选股接口。
+"""富途股票信息获取接口。
 
-封装 get_stock_basicinfo / get_market_snapshot / get_stock_filter，
-用于新增标的时自动填充和条件选股。OpenD 离线时优雅降级。
+封装 get_stock_basicinfo / get_market_snapshot，用于新增标的时自动填充和批量刷新快照。
+OpenD 离线时优雅降级。（条件选股 `search_stocks` 已于 2026-11-30 删除，无调用方。）
 """
 
 from __future__ import annotations
@@ -79,83 +79,6 @@ def fetch_stock_info(code: str) -> dict | None:
     except Exception as exc:
         logger.warning("获取股票信息失败 %s: %s", code, exc)
         return None
-    finally:
-        ctx.close()
-
-
-def search_stocks(
-    market: str = "US",
-    min_market_cap: float | None = None,
-    max_pe: float | None = None,
-    min_price: float | None = None,
-    sector: str | None = None,
-) -> list[dict]:
-    """条件选股。OpenD 离线时抛 OpenDNotConnected。"""
-    ctx = _get_quote_ctx()  # 不捕获，让调用方处理
-
-    try:
-        from futu import (  # type: ignore[import]
-            RET_OK,
-            Market,
-            SimpleFilter,
-            StockFilter,
-        )
-
-        # 构建筛选条件
-        filter_list = []
-
-        market_map = {"US": Market.US, "HK": Market.HK}
-        futu_market = market_map.get(market.upper(), Market.US)
-
-        if min_market_cap is not None:
-            # 富途市值单位为元，输入为亿美元
-            f = SimpleFilter()
-            f.stock_field = StockFilter.StockField.MARKET_VAL
-            f.filter_min = min_market_cap * 1e8
-            filter_list.append(f)
-
-        if max_pe is not None:
-            f = SimpleFilter()
-            f.stock_field = StockFilter.StockField.PE_TTM
-            f.filter_max = max_pe
-            f.is_no_filter = False
-            filter_list.append(f)
-
-        if min_price is not None:
-            f = SimpleFilter()
-            f.stock_field = StockFilter.StockField.CUR_PRICE
-            f.filter_min = min_price
-            filter_list.append(f)
-
-        ret, ls = ctx.get_stock_filter(
-            market=futu_market,
-            filter_list=filter_list,
-            begin=0,
-            num=200,
-        )
-        if ret != RET_OK:
-            logger.warning("条件选股失败: %s", ls)
-            return []
-
-        results = []
-        for _, row in ls.iterrows():
-            results.append({
-                "code": str(row.get("stock_code", "")),
-                "ticker": str(row.get("stock_code", "")).split(".")[-1],
-                "name": str(row.get("stock_name", "")),
-                "market": market.upper(),
-                "sector": sector,
-                "industry": None,
-                "market_cap": _safe_float(row.get("market_val")),
-                "trailing_pe": _safe_float(row.get("pe_ttm")),
-                "current_price": _safe_float(row.get("cur_price")),
-            })
-        return results
-    except OpenDNotConnected:
-        raise
-    except Exception as exc:
-        logger.warning("条件选股异常: %s", exc)
-        return []
     finally:
         ctx.close()
 

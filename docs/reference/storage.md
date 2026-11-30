@@ -88,14 +88,19 @@
 
 ## 具体实现方案
 
-### 数据库表结构（`storage.py` 建 9 张核心表；全库共 15 张业务表）
+### 数据库表结构（`storage.py` 建 10 张核心表；代码可建 15 张业务表）
 
-`storage.py` 中的 `_CREATE_TABLES_SQL` 一次 `executescript` 建 9 张核心表。**全库另有 6 张**
-（`watchlist`、`content_templates`、`grid_config`/`grid_orders`/`grid_state`、`users`）由各自模块建表，详见文末「其他表」。
-（SQLite 自动维护的 `sqlite_sequence` 属系统表，不计入 15 张。）
+`storage.py` 中的 `_CREATE_TABLES_SQL` 一次 `executescript` 建 **10 张核心表**（下表逐张列出）。
+**另有 5 张**由各自模块建表（`watchlist`、`content_templates`、`grid_config`/`grid_orders`/`grid_state`），
+详见文末「其他表」。因此**全新空库执行 `init_db()` + 各模块建表后共 15 张**。
 
-> 勘误（2026-11-01）：此前写「全库共 16 张」，实测 `sqlite_master` 中非系统表为 **15 张**，
-> 16 是把 `sqlite_sequence` 也算进去了。9 + 6 = 15。
+> 勘误（2026-11-30）：此前写「`storage.py` 建 9 张核心表 / 全库共 15 张」，两处都不严谨：
+> ① `_CREATE_TABLES_SQL` 实际建 **10 张**（`market_temp_split` 是 2026-11-10 后新增的第 10 张），
+>    下方表清单本来就列了 10 行，只是标题文字没跟上；
+> ② 「15 张」是**代码口径**（新库能建出来的表数）；**当前本地 `data/indicators.db` 实测为 16 张非系统表**，
+>    多出的 `users` 是 2026-10-19 删除 `create-admin` 前遗留的历史表，代码已不再创建、不再读写。
+>    所以「15」与「16」分别对应「新库」与「当前实例」，问哪一个要先说清口径。
+>    `sqlite_sequence` 属 SQLite 系统表，两种口径都不计入。
 
 | 表名 | 用途 | 主键/唯一约束 |
 |------|------|--------------|
@@ -110,14 +115,14 @@
 | `bottom_signal_log` | 底部信号 | PK `id` 自增，**无唯一约束** |
 | `livermore_signal_log` | 利弗莫尔关键点信号 | PK `id` 自增，**有 UNIQUE(code, date, signal_type)** |
 
-#### 其他表（非 `storage.py` 建，全库 16 张的剩余部分）
+#### 其他表（非 `storage.py` 建；含 1 张历史遗留表）
 
 | 表名 | 建表模块 | 用途 |
 |------|---------|------|
-| `watchlist` | `watchlist_storage.py` | 观察池（195 行，美 192 + 港 3） |
+| `watchlist` | `watchlist_storage.py` | 观察池（唯一数据源，数量随增删变化；2026-11-30 本地快照 198 只，含 3 只港股） |
 | `content_templates` | `template_store.py` | 内容生成模板 |
 | `grid_config` / `grid_orders` / `grid_state` | `grid_trader/state_manager.py` | 网格交易配置 / 订单 / 状态 |
-| `users` | `cli.py create-admin`（已删，2026-10-19） | 管理员账号（表仍在，命令已移除） |
+| `users` | 历史遗留（原 `cli.py create-admin`，已删，2026-10-19） | 2 行历史数据；**当前代码暂不建表、暂不读写**（保留备用，后续可能重新开发用户功能），新库不会出现此表 |
 
 > ⚠️ **唯一约束差异是重要坑**：`top/bottom_signal_log` 没有唯一约束，重跑 `scan-signals` 会导致信号翻倍；`livermore_signal_log` 建了 UNIQUE 索引并用 `INSERT OR REPLACE`，重跑幂等。
 
@@ -216,7 +221,7 @@ def _get_conn() -> sqlite3.Connection:
 def init_db() -> None:
     """建表 + 建索引，幂等操作，可重复调用"""
     conn = _get_conn()
-    conn.executescript(_CREATE_TABLES_SQL)   # storage.py 的 9 张核心表 + 全部索引
+    conn.executescript(_CREATE_TABLES_SQL)   # storage.py 的 10 张核心表 + 全部索引
     conn.commit()
     conn.close()
 

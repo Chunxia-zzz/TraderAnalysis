@@ -463,7 +463,7 @@ def get_scores_overview(
 
 @app.get("/api/market-temperature")
 def get_market_temperature():
-    """返回最新一期的**指数温度**（6 个美股指数各一条）与温差，附加黄金/BTC 单资产温度。
+    """返回最新一期的**指数温度**（6 个美股指数各一条），附加黄金/BTC 单资产温度。
 
     2026-11-10 起不再返回合并后的全局温度与全局建议仓位（见 specs/003-split-market-temperature）。
     2026-11-14 起指数扩为 6 个（specs/004-multi-index-temperature）：全部为 ETF 代理，

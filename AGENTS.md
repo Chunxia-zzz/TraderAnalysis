@@ -7,7 +7,7 @@
 > **原则层在 `.specify/memory/constitution.md`**（6 条原则 + 安全边界 + 优先级）。
 > 两者冲突时**以 constitution 为准**，并同步修正本文件，不让两份长期打架。
 >
-> 最后更新：2026-11-01
+> 最后更新：2026-11-30
 
 ---
 
@@ -33,10 +33,10 @@
 
 Futu（富途）量化评分与模拟盘交易系统。核心链路：**Futu OpenD 拉 K 线 → 算指标 → 6 因子评分 → 扫信号 → SQLite → FastAPI → Vue 前端**。
 
-- 后端：Python 3.10+ / FastAPI，代码在 `src/trader_analysis/`
+- 后端：Python 3.11+ / FastAPI，代码在 `src/trader_analysis/`（`pyproject.toml` 元数据仍写 ≥3.10，但锁定的 pandas 3.0.1 要求 ≥3.11）
 - 前端：Vue 3 + Vite，**独立仓库** `F:\TraderAnalysisFrontend`（不在此仓库内）
 - 数据：SQLite 单库 `data/indicators.db`（**不入库**，见 §5）
-- 标的池：**195 只**，唯一源是 SQLite `watchlist` 表
+- 标的池：唯一源是 SQLite `watchlist` 表，数量随增删变化（2026-11-30 本地快照 198 只）
 - 线上：<http://47.106.175.84/>
 
 ## 2. 三条最容易踩错的约束
@@ -60,6 +60,7 @@ Futu（富途）量化评分与模拟盘交易系统。核心链路：**Futu Ope
 | `docs/` | 文档总入口是 **`docs/README.md`**（按「我要干什么」导航）；分层：`overview/` `guides/` `reference/` `modules/` `history/` |
 | `docs/guides/ops/` | 线上 systemd + nginx 配置副本（**改服务器必须回写这里**） |
 | `docs/guides/reports-index.md` | 日报索引（正文含账户信息，不入库） |
+| `docs/history/audits/2026-11-30-consistency.md` | **最新全量审计**：架构 / 六条主链路 / 功能→核心代码位置 / 审查要点 / 待决策清单 |
 | `.specify/` | SDD 配置：`memory/constitution.md`（**原则层**）/ `templates/` / `scripts/` |
 | `specs/` | **事前意图**：每个 feature 一个 `NNN-<ascii-slug>/`（spec / plan / tasks），见 `specs/README.md` |
 | `skills/` | 技能唯一真相源，见 §7 |

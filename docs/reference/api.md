@@ -41,9 +41,9 @@ Swagger UI：`http://localhost:8000/docs`
 前端可直接 `fetch` 调用，无需代理。
 
 > ⚠️ **本服务当前没有任何认证/鉴权**。`api_server.py` 中无 `Depends`、无 token 校验、无中间件；
-> `users` 表虽存在（2 行历史数据），但**没有任何代码读写它** —— 认证体系（`auth.py` / `auth_storage.py`）
-> 已于 v2.8+ 从仓库彻底移除。因此**此前给写端点标注的「（admin）」已删除**，那是历史残留标签，会让人误以为需要权限。
-> `cli.py` 的 `create-admin` 命令同样因依赖已删除模块而**执行即 ImportError**。
+> `users` 表虽存在（2 行历史数据），但**当前没有任何代码读写它**（保留备用，后续可能重新开发用户功能）——
+> 认证体系（`auth.py` / `auth_storage.py`）已于 v2.8+ 从仓库彻底移除。因此**此前给写端点标注的「（admin）」已删除**，那是历史残留标签，会让人误以为需要权限。
+> `cli.py` 的 `create-admin` 命令**已于 2026-10-19 删除**（此前曾因依赖已删模块而 ImportError，现已不存在）。
 
 ---
 
@@ -62,7 +62,7 @@ Swagger UI：`http://localhost:8000/docs`
 
 ## 概览
 
-共 **38 个路由**（只读 30 + 写 8）。
+共 **41 个路由**（只读 33 + 写 8，2026-11-30 核对；端点清单见下表，字段级说明见后续各节）。
 
 | 方法 | 路径 | 说明 | 前端页面 |
 |------|------|------|---------|
@@ -110,10 +110,10 @@ Swagger UI：`http://localhost:8000/docs`
 | GET | `/api/livermore/signals` | 利弗莫尔关键点信号（独立体系，四个分组） | **Livermore.vue** |
 | GET | `/api/livermore/detail` | 单标的利弗莫尔关键点全景 + 可画线 levels | **Chart.vue（K 线叠加）/ Livermore.vue（抽屉）** |
 
-> ⚠️ **勘误（2026-10-12）**：本表此前列出 `GET /api/stock-filter/search` 与 `GET /api/stock-filter/info` 两个端点，
-> 但 `api_server.py` 的 38 个路由中**并不存在**（`stock_info_fetcher.search_stocks()` 有实现，但从未被任何路由调用；
-> 前端选股页 `StockFilter.vue` 也已从仓库删除）。**两个端点已从本文档移除。**
+> ⚠️ **勘误（2026-10-12，2026-11-30 更新）**：本表此前列出 `GET /api/stock-filter/search` 与 `GET /api/stock-filter/info` 两个端点，
+> 但 `api_server.py` 的 41 个路由中**并不存在**；前端选股页 `StockFilter.vue` 也已从仓库删除。**两个端点已从本文档移除。**
 > 同时本表此前**漏记** `/api/position-states` 与 `/api/sell-log` 两个已实现端点，已补入。
+> （2026-11-30 起，原本「有实现但无路由」的 `search_stocks()` 已按决策删除，条件选股不再保留。）
 
 ---
 
@@ -645,13 +645,13 @@ GET /api/scores/overview?date=2026-03-27  → 查看暴跌日所有标的评分
 
 ### ~~GET `/api/stock-filter/search`~~ / ~~`/api/stock-filter/info`~~ — ⚠️ 从未实现，已删除
 
-> **勘误（2026-10-12）**：本节此前记录了两个"条件选股"端点：
+> **勘误（2026-10-12，2026-11-30 更新）**：本节此前记录了两个"条件选股"端点：
 > `GET /api/stock-filter/search`（按市值/PE/价格/板块筛选）与 `GET /api/stock-filter/info`（单股信息预览）。
-> 实测 `api_server.py` 的 **38 个路由中不存在这两个端点**；`stock_info_fetcher.search_stocks()` 虽已实现，
-> 但**没有被任何路由调用**；对应的前端选股页 `StockFilter.vue` 也已从仓库删除。
+> 实测 `api_server.py` 的 **41 个路由中不存在这两个端点**；对应的前端选股页 `StockFilter.vue` 也已从仓库删除。
 > 因此这两个端点属「文档写了、代码没有」，本文档已删除其参数与响应说明。
 >
-> 如需恢复条件选股能力：**后端要补路由**（复用现成的 `search_stocks()`），**前端要从头新建页面**。
+> 2026-11-30 起，原本「有实现但无路由」的 `stock_info_fetcher.search_stocks()` 已按决策**删除**，
+> 条件选股功能彻底下线（无路由、无函数、无前端页面），不再保留。
 
 ---
 
@@ -1762,7 +1762,7 @@ supports/resistances 由 `technical_analysis.find_support_resistance()` 计算�
 
 ### GET `/api/livermore/signals`
 
-全池扫描（195 只实测约 2.1 秒），按四个分组返回。
+全池扫描（按 `watchlist` 表当前标的数；2026-10 在 195 只规模下实测约 2.1 秒，数量变化后耗时随之变化），按四个分组返回。
 
 **请求参数**
 
@@ -1988,17 +1988,22 @@ assert stats["breakouts"] == len(breakouts)  # 各分组计数与 stats 一致
 
 | HTTP 状态码 | 含义 |
 |------------|------|
-| `200` | 成功（含"无数据"情况，通过 `data: null` + `message` 区分） |
+| `200` | 成功（含"无数据"情况） |
+| `201` | `POST /api/watchlist` 新增成功时固定返回（端点 `status_code=201`） |
 | `422` | 请求参数校验失败（如 ktype 传了非法值，FastAPI 标准格式） |
 
-> **v2.3 变更**：所有"无数据"场景从 HTTP 404 改为 HTTP 200 + `{data: null, message: "..."}`。
-> 前端不再需要 catch 404 错误，统一在 then 分支处理。
+> **v2.3 变更**：所有"无数据"场景从 HTTP 404 改为 HTTP 200，前端不再需要 catch 404。
+>
+> ⚠️ **勘误（2026-11-30）**：此前写「所有无数据统一 `{data: null, message}`」过于绝对。实际分两类：
+> **按标的查询**的端点（`indicators` / `scores/latest` / `fundamental` 等）返回 `{data: null, message}`；
+> **列表 / 序列类**端点返回空数组（`[]`），例如 `/api/indicators`、`/api/asset-temperature/history`、`/api/grid/orders`；
+> `/api/daily-picks` 无候选时返回 `{data: [], message}`。业务端点当前不主动抛 404。
 
 ---
 
 ## 附录：端点分组与实现说明
 
-**按分组统计**（合计 **37 个业务端点 + 1 个健康检查 = 38 条路由**，其中 **8 个写端点**）
+**按分组统计**（合计 **40 个业务端点 + 1 个健康检查 = 41 条路由**，其中 **8 个写端点**；2026-11-30 核对）
 
 | 分组 | 端点数 | 说明 |
 |------|--------|------|
@@ -2006,7 +2011,7 @@ assert stats["breakouts"] == len(breakouts)  # 各分组计数与 stats 一致
 | 指标 | 2 | `/api/indicators`、`/api/indicators/latest` |
 | 个股评分 | 2 | `/api/scores/latest`、`/api/scores/overview` |
 | 标的池 CRUD | 7 | `GET/POST /api/watchlist`、`GET/PATCH/DELETE /api/watchlist/{code}`、`batch`、`refresh-snapshot` |
-| 市场温度 | 3 | `/api/market-temperature`、`/market-temperature/history`、`/asset-temperature/history` |
+| 市场温度 | 6 | `/api/market-temperature`、`/market-temperature/history`、`/asset-temperature/history`、`/index-ytd-performance`、`/sector-rotation`、`/sector-rotation/history` |
 | 信号 | 6 | `top-signals`、`bottom-signals`、`ema-cross-signals`、`trade-signals`、`livermore/signals`、`livermore/detail` |
 | 复盘与文案 | 7 | `analysis`、`daily-picks`、`content-generator`、`review`、`content-templates`、`PUT/DELETE content-templates/{key}` |
 | 交易执行 | 5 | `position-states`、`sell-log`、`tp-sl`、`grid/status`、`grid/orders` |
@@ -2014,12 +2019,16 @@ assert stats["breakouts"] == len(breakouts)  # 各分组计数与 stats 一致
 | 持仓与配置 | 3 | `position`、`GET/PUT allocation` |
 | 基本面 | 1 | `fundamental` |
 
+> 勘误（2026-11-30）：此前统计为「37 业务端点 + 1 健康检查 = 38 条路由」，且「市场温度」只列 3 个。
+> 按 `api_server.py` 的装饰器实测为 41 条（33 读 + 8 写），差额来自 2026-11-14 板块轮动新增的
+> `/api/sector-rotation`、`/api/sector-rotation/history` 与 `/api/index-ytd-performance`。
+
 **实现要点**
 
 - FastAPI 应用，自带 Swagger（`/docs`）
 - 启动钩子 `@app.on_event("startup")` 依次执行 `storage.init_db()`、`watchlist_storage.init_watchlist_table()`、
   `template_store.init_templates_table()`，**幂等建表，无需手工初始化**
-- 除 `/api/position`、`/api/allocation` 外**不连 OpenD**，可脱离后端进程独立跑
+- **4 个端点会直连 OpenD**：`POST /api/watchlist`（`fetch_stock_info`）、`POST /api/watchlist/refresh-snapshot`（`fetch_snapshot_batch`）、`GET /api/position`（`position_fetcher.fetch_position`）、`GET /api/allocation`（`allocation.compute_allocation` → `fetch_position`）；其余端点只读本地 DB，可脱离 OpenD 独立跑
 - CORS 全开放（`allow_origins/methods/headers` 均为 `*`），**不是仅 GET**
 - **无鉴权，全开放** —— 不要直接暴露到公网
 
@@ -2029,8 +2038,8 @@ assert stats["breakouts"] == len(breakouts)  # 各分组计数与 stats 一致
 
 | 维度 | v2.0 初版设计 | 当前实现 |
 |------|--------------|---------|
-| 端点数 | 4 个 | 37 业务端点 + 1 健康检查 |
-| 无数据响应 | HTTP 404 + message | HTTP 200 + `{data: null, message}` |
+| 端点数 | 4 个 | **40 业务端点 + 1 健康检查 = 41 条路由**（33 读 + 8 写） |
+| 无数据响应 | HTTP 404 + message | HTTP 200：按标的查询返回 `{data: null, message}`，列表/序列类返回空数组（见「响应状态码」） |
 | `breakdown` 结构 | `{score, triggered}` | `{score, raw, ratio}` |
 | 标的池存储 | `watchlist.json` / `config.WATCHLIST_DETAIL` | SQLite `watchlist` 表（2026-11-01 起 JSON 已删） |
 | CORS | 仅 `GET` | 全方法 + 全 header |

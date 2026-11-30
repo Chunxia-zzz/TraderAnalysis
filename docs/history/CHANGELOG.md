@@ -4,6 +4,49 @@
 
 ---
 
+## [2026-11-30] 文档与代码一致性全量治理 + 决策落地
+
+**为什么做**：以真实代码反查架构 / 路由 / 数据模型，逐份核对根目录入口层与 `docs/`，修正
+「文档写了但代码已变」「代码有但文档没写」「同一文档内部自相矛盾」三类问题，并把审计依据固化下来。
+第一轮**只改文档**；9 项待决策经用户拍板后，第二轮按决策落地（D4 删死代码、D5 改注释、D6 重写文档、D9 改版本声明）。
+全过程记录见 `docs/history/audits/2026-11-30-consistency.md`。
+
+**核对基线（2026-11-30）**：16 个 CLI 命令、41 条 API 路由（33 读 + 8 写）、
+源码可建 15 张表（`storage.py` 10 + 其他模块 5）、当前本地库 16 张（多 1 张遗留 `users`）、
+`watchlist` 198 行、pytest 141 项。
+
+**改动范围（均为 Markdown）**
+
+- `README.md` / `AGENTS.md`：标的池数量改为动态口径（本地快照 198）、CLI 16 个、API 41 条、
+  上线方式改为 GitHub Actions `deploy` job、删除 `git add .` 与已停用的 `post-receive` 描述、Python 3.11+
+- `docs/overview/architecture.md`：41 路由、`create-admin` 已删、
+  **替换带 `_WATCHLIST_FROM_JSON` 回退的旧示例代码**（与同节勘误自相矛盾）、Python 3.11+、无数据响应口径收窄
+- `docs/reference/storage.md`：`_CREATE_TABLES_SQL` 实建 **10 张**（原写 9），
+  厘清「代码可建 15 张 / 当前实例 16 张（含遗留 `users`）」两种口径
+- `docs/reference/api.md`：41 路由、分组统计补 3 个温度/轮动端点、
+  **补正 4 个直连 OpenD 的端点**（原只写 2 个）、`create-admin` 已删、
+  响应状态码细分（`data:null` vs 空数组 vs 201）
+- `docs/modules/scoring.md`：恐慌加成真实取数入口（`query_panic_composite_map`，split 优先、回落冻结表）
+- `docs/modules/trade-executor.md`：标注调度器**代码未内置**，`schedule` 方案为设计建议
+- `docs/modules/watchlist.md` / `docs/guides/troubleshooting.md`：分类与数量改为动态 / 历史快照口径
+- `docs/README.md`：索引数字同步 + 登记本次审计报告
+- 新增 `docs/history/audits/2026-11-30-consistency.md`：全量审计基线、架构与六条主链路、
+  功能→核心代码位置映射、已修正项、**9 项待用户决策**、持续审查要点
+
+**按决策落地（第二轮，含代码改动）**
+
+- **D4** 删除 `stock_info_fetcher.search_stocks()` 死代码（无路由/无调用方），同步 `api.md` / `watchlist.md` / `architecture.md` 标注「已删除」
+- **D5** 改代码注释以当前实现为准：`cli.py backtest` 的 help/docstring 改为 5 种模式；
+  `market_scorer.py` 头部注释与 `api_server.py` docstring 改为 6 宽基（并修正「温差已于 spec 005 下线」）
+- **D6** 全文重写 `docs/modules/market-temperature.md`：删六维度 / VIX / 量能 / 避险旧设计，以三维 50/35/15、
+  6 宽基 + 11 板块 + 单资产、口径反转、仓位映射、YTD 为准
+- **D9** `pyproject.toml`：`requires-python` 与 ruff `target-version` 统一为 3.11；同步 `README` / `AGENTS` / `architecture`
+- **D2** `users` 表标注「暂时不读写、保留备用、后续可能重新开发用户功能」
+
+**未纳入提交**：`docs/proposals/` 与 `specs/007-weknora-p0-validation/`（D1，正在开发的功能，本次不提交）。
+
+---
+
 ## [2026-11-14]（第三轮）
 
 ### 新增板块温度与轮动定位

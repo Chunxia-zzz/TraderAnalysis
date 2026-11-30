@@ -4,7 +4,7 @@
 > Claude Code 走 [`CLAUDE.md`](CLAUDE.md)、Gemini CLI 走 [`GEMINI.md`](GEMINI.md)，两者都只是指向 `AGENTS.md` 的桥接。
 > 技能正文在 [`skills/`](skills/)，是唯一真相源；各 agent 原生目录由 `scripts/agent/sync_skills.py` 生成，勿手改。
 
-Futu 量化评分与模拟盘交易系统。基于 195 只核心观察标的，通过 6 因子连续映射评分、道氏理论三层趋势分析、晨星公允价值估值，自动识别高置信度做多机会。
+Futu 量化评分与模拟盘交易系统。标的池由 SQLite `watchlist` 表动态提供（数量随增删变化，2026-11-30 本地快照为 198 只），通过 6 因子连续映射评分、道氏理论三层趋势分析、晨星公允价值估值，自动识别高置信度做多机会。
 
 > **两套并行的信号体系**（刻意不合并）：
 > ① **6 因子评分**（`total_score`）—— 纯均值回归，6 个因子全部「越低/越跌 → 分越高」，买超卖；
@@ -85,7 +85,7 @@ ssh root@47.106.175.84 'git --git-dir=/opt/git/trader-analysis.git --work-tree=/
 > 首次配置：GitHub → Settings → Secrets and variables → Actions → `DEPLOY_SSH_KEY`
 > （与前端仓库**同一把**部署私钥；GitHub 的 Secrets 不跨仓库共享，需要在本仓库再添加一次）。
 
-## 部署上线
+## 本地安装与运行
 
 ### 1. 安装依赖
 
@@ -108,7 +108,7 @@ trader-analysis init
 trader-analysis init --start 2022-06-01 --force
 ```
 
-- 标的池由 **SQLite `watchlist` 表**提供（当前 **195 只**），是**唯一数据源**；`data/watchlist.json` 已删除，代码中不存在任何 JSON 回退路径
+- 标的池由 **SQLite `watchlist` 表**提供（唯一数据源，数量随增删变化；2026-11-30 本地快照 **198 只**）；`data/watchlist.json` 已删除，代码中不存在任何 JSON 回退路径
 - 支持断点续传：中断后重新运行，已完成的标的会自动跳过
 - 可选参数：`--codes US.AAPL US.TSLA`（指定标的）、`--force`（强制重拉）
 
@@ -140,12 +140,13 @@ trader-analysis update --codes US.SPY US.QQQ  # 只更新指定标的
 trader-analysis score
 trader-analysis score --backfill 900   # 回溯 900 天历史评分
 
-# 指数温度（6 个美股指数各一套三维度 + 各自仓位建议 + 温差）
+# 指数温度（默认 6 个宽基；--scope sector/all 才算 11 个行业板块）
 trader-analysis temperature
+trader-analysis temperature --scope all
 trader-analysis temperature --backfill 900
 trader-analysis temperature --since 2025-01-01   # 一次性回算（更早不处理）
 
-# 扫描交易信号（顶/底/EMA 交叉 + 利弗莫尔关键点，需要 OpenD 拉最新行情）
+# 扫描交易信号（顶/底/EMA 交叉 + 利弗莫尔关键点；只读本地 DB，不需要 OpenD）
 trader-analysis scan-signals
 trader-analysis scan-signals --backfill 30   # 回溯 30 个交易日
 
@@ -155,7 +156,7 @@ trader-analysis livermore --all                 # 不做周线潮汐过滤，看
 trader-analysis livermore --backfill 20         # 逐日回填语义（隐含 --persist，写 livermore_signal_log）
 trader-analysis livermore --date 2026-10-09 --persist   # 按指定日期回算并落库
 
-# 信号回测（3 种模式：买入持有 / 波段操作 / 趋势跟踪）
+# 信号回测（5 种模式：hold / swing / trend / ribbon_long / ribbon_short）
 trader-analysis backtest US.SNDK --mode hold --threshold 40 --holding-days 10
 trader-analysis backtest US.NVDA --mode swing --threshold 60 --exit-threshold 30
 trader-analysis backtest US.MU --mode trend --threshold 40 --trail-ma ma10
@@ -171,7 +172,7 @@ trader-analysis grid-stop 1        # 停止
 trader-analysis run
 ```
 
-**全部 CLI 命令（共 18 个，2026-10-12 核对）**
+**全部 CLI 命令（共 16 个，2026-11-30 核对）**
 
 | 命令 | 说明 | 需要 OpenD |
 |------|------|:---:|
@@ -193,9 +194,9 @@ trader-analysis run
 
 ## API 接口
 
-共 **38 个路由**（只读 30 + 写 8，2026-10-12 核对；完整参数与响应见 [`docs/reference/api.md`](docs/reference/api.md)）。
+共 **41 个路由**（只读 33 + 写 8，2026-11-30 核对；完整参数与响应见 [`docs/reference/api.md`](docs/reference/api.md)）。
 
-**只读（30）**
+**只读（33）**
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
@@ -246,13 +247,11 @@ trader-analysis run
 | PUT | `/api/content-templates/{key}` | 保存文案模板 |
 | DELETE | `/api/content-templates/{key}` | 删除文案模板 |
 
-所有接口无数据时返回 **HTTP 200 + `{data: null, message: "提示文案"}`**（不是 404）。
-
-详细接口文档见 [`docs/reference/api.md`](docs/reference/api.md)
+响应约定不是“所有接口都返回 `{data: null}`”：多数按标的查询的端点在无数据时返回 HTTP 200 + `{data: null, message}`；但列表/序列类端点会返回空数组（如 `/api/indicators`、`/api/asset-temperature/history`、`/api/grid/orders`），`/api/daily-picks` 无候选时返回 `{data: [], message}`。业务端点当前不主动返回 404；`POST /api/watchlist` 固定 201，FastAPI 参数校验失败返回 422。详细接口文档见 [`docs/reference/api.md`](docs/reference/api.md)
 
 ## 标的池
 
-通过 SQLite `watchlist` 表 + RESTful API 管理，当前包含 195 只标的（美股 192 + 港股 3：HK.00700 / HK.01211 / HK.03690），覆盖 26 个分类：
+通过 SQLite `watchlist` 表 + RESTful API 管理。数量不是固定值：增删即变（2026-11-30 本地快照为 198 只，含 HK.00700 / HK.01211 / HK.03690 三只港股），分类也按表内实际值聚合：
 
 大盘/黄金/BTC、存储、光通信、MAG7、加密、半导体、太空、云、中概、防守消费、AI 基建、金融、医疗、能源、工业等。
 
@@ -288,42 +287,44 @@ ruff check src/ tests/
 
 ---
 
-## 日常更新线上服务
+## 日常更新与线上运维
 
-> 服务器访问 GitHub 不稳定，采用 **Git bare repo** 方案：服务器同时作为 git remote，
-> 本地一次 `git push` 同时推送 GitHub（备份）和服务器（自动部署）。
-> 以下命令均在**本地 Windows Git Bash** 中执行。
-> 服务器信息：`root@47.106.175.84`
+> 2026-11-04 起，**上线唯一入口是 GitHub Actions 的 `deploy` job**：`push origin main` →
+> `check` 变绿 → 由流水线推裸库、`checkout -f <sha>`、按需安装依赖、重启 `trader-api`、轮询 `/health`。
+> 服务器裸库的 `post-receive` 部署 hook 已停用（备份 `post-receive.bak-20261104`），
+> **手工推 `deploy` remote 只会更新裸库，不会上线**。以下命令均在本地 Windows Git Bash 中执行。
+> 运维拓扑、Nginx 配置副本与核验方法见 [`docs/guides/ops/README.md`](docs/guides/ops/README.md)。
 
 ### 原理
 
 ```
-git push origin main
-       │
-       ├──→  GitHub（备份/历史）
-       │
-       └──→  服务器裸仓库（/opt/git/trader-analysis.git）
-                  │
-                  └──→  post-receive hook 自动执行
-                              ├── git checkout → /opt/trader-analysis/
-                              └── systemctl restart trader-api
+git push origin main（origin 只指向 GitHub）
+  └─ check（双平台 lint + pytest + 覆盖率）┴─ security（gitleaks）
+       └─ deploy（needs: check，仅 push main）
+            1. 读工作树当前 sha（作为回滚锚点）
+            2. git push ssh://root@47.106.175.84/opt/git/trader-analysis.git HEAD:main
+            3. 一条 SSH：checkout -f <sha> → 依赖有变更才 pip install → systemctl restart
+            4. 轮询 GET /health 直到 200；失败自动 checkout 回上一个 sha
 ```
 
-服务器不需要访问 GitHub，本地推送到服务器，hook 触发部署，全程自动。
-
-### 1. 更新后端 / 前端代码
+### 1. 发布代码（只能由流水线执行）
 
 ```bash
-# 后端
+# 后端：逐个 add，禁止 git add -A / git add .
 cd /f/TraderAnalysis
-git add . && git commit -m "your message"
-git push origin main   # 同时推 GitHub + 服务器，服务器自动重启 trader-api
+git add README.md docs/history/CHANGELOG.md   # 按实际改动逐个填写
+git commit -m "docs: your message"
+git push origin main                          # check 绿后自动部署并重启 trader-api
 
-# 前端
+# 前端：独立仓库，同样由它自己的 deploy job 发布静态产物
 cd /f/TraderAnalysisFrontend
-git add . && git commit -m "your message"
-git push origin main   # 同时推 GitHub + 服务器，服务器自动 npm build 并更新静态文件
+git add src/views/SectorRotation.vue src/router/index.js
+git commit -m "feat: your message"
+git push origin main
 ```
+
+> 后端 `deploy` remote 只更新裸库、不触发部署；前端服务器侧 `post-receive` 也已停用。
+> 回滚用 sha 重新 `checkout -f`，不重新构建。
 
 ### 2. 同步行情数据库
 

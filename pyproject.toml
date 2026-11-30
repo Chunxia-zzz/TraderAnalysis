@@ -7,7 +7,7 @@ name = "trader-analysis"
 version = "0.2.0"
 description = "Futu-based quantitative stock scoring and simulated trading system."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { file = "LICENSE" }
 authors = [{ name = "TraderAnalysis" }]
 dependencies = [
@@ -36,7 +36,7 @@ where = ["src"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]

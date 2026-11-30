@@ -20,7 +20,8 @@
 | 改某个功能，得知道它为什么这么设计 | [`modules/`](modules/) 下对应文件 |
 | 这个功能到底做了没有 | 两份 engine 文档文末的「实现现状核对表」 |
 | 什么时候改的、为什么改 | [`history/CHANGELOG.md`](history/CHANGELOG.md) |
-| 看过期的核对结论 | [`history/audits/`](history/audits/)（**不保证仍然正确**） |
+| **架构 / 链路 / 核心代码依据 / 审查要点** | [`history/audits/2026-11-30-consistency.md`](history/audits/2026-11-30-consistency.md)（最新全量审计，**当前有效结论**） |
+| 看过期的核对结论 | [`history/audits/`](history/audits/)（除上一行外**不保证仍然正确**） |
 
 ## 目录结构
 
@@ -38,8 +39,8 @@ docs/
 │       ├── nginx-trader.conf
 │       └── nginx-gzip.conf
 ├── reference/                     查询类
-│   ├── api.md                     37 端点 + 字段级说明
-│   └── storage.md                 15 张业务表、索引、约束
+│   ├── api.md                     40 业务端点 + 1 健康检查 + 字段级说明
+│   └── storage.md                 代码可建 15 张业务表、索引、约束
 ├── modules/                       功能类（设计意图 + 实现现状）
 │   ├── data-fetcher.md            Futu 拉数、额度、QFQ 断层、前视偏差
 │   ├── indicators.md              指标计算与三套周期配置
@@ -52,7 +53,10 @@ docs/
 │   └── backtest-engine.md         回测引擎（文末有实现核对表）
 ├── history/                       记录类
 │   ├── CHANGELOG.md               倒序变更史
-│   └── audits/                    一次性核对快照，**不作为现行结论**
+│   └── audits/                    全量审计报告 + 历史核对快照
+│       ├── 2026-11-30-consistency.md  ← 最新：架构/链路/核心代码/审查要点（当前有效）
+│       └── 2026-10-19-consistency.md  历史结论，已过时
+├── proposals/                     规划中提案（未入库，见审计报告 D1）
 └── archive/                       已过时，仅留证据（目前为空）
 ```
 

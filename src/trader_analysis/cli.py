@@ -409,7 +409,11 @@ def temperature(
 def backtest(
     code: str = typer.Argument(..., help="股票代码 (Futu 格式, 如 US.SNDK)"),
     mode: str = typer.Option(
-        "hold", help="策略模式: hold(买入持有) / swing(波段操作) / trend(趋势跟踪)"
+        "hold",
+        help=(
+            "策略模式: hold(买入持有) / swing(波段操作) / trend(趋势跟踪) / "
+            "ribbon_long(EMA 飘带做多) / ribbon_short(EMA 飘带做空)"
+        ),
     ),
     threshold: int = typer.Option(40, help="买入评分阈值 (1-100)"),
     holding_days: int = typer.Option(10, "--holding-days", help="[hold] 持有交易日数"),
@@ -426,7 +430,10 @@ def backtest(
     start_date: str | None = typer.Option(None, "--start-date", help="起始日期 YYYY-MM-DD"),
     end_date: str | None = typer.Option(None, "--end-date", help="截止日期 YYYY-MM-DD"),
 ) -> None:
-    """信号回测：验证评分信号的历史收益表现。支持 hold/swing 两种模式。"""
+    """信号回测：验证评分信号的历史收益表现。
+
+    支持 hold / swing / trend / ribbon_long / ribbon_short 五种模式。
+    """
     from trader_analysis.futu_strategy.backtest import BacktestParams, run_backtest
     from trader_analysis.futu_strategy.storage import init_db
 

@@ -11,7 +11,7 @@
 >
 > 仍**未逐句重写**的部分：流程图与部分散文描述仍保留当时的形态，**不要据此判断现状**。
 
-> Futu 量化评分与模拟盘交易系统。基于 **195 只**观察标的（存 SQLite `watchlist` 表），
+> Futu 量化评分与模拟盘交易系统。观察标的由 SQLite `watchlist` 表**动态提供**（数量随增删变化，2026-11-30 本地快照 198 只），
 > 通过 **6 因子**连续映射评分自动触发模拟盘买入。采用三层架构：后端核心层 → 持久化存储层 → API 服务层。
 
 ---
@@ -83,7 +83,8 @@ src/trader_analysis/
     ├── data_fetcher.py       # 富途 K 线数据获取 + 额度预检
     ├── indicators.py         # 技术指标计算（纯函数，不感知标的/周期）
     ├── scorer.py             # 个股评分引擎（6 因子连续映射，满分 100）
-    ├── market_scorer.py      # 指数温度（SPY / QQQ 各自 3 维度加权 + 温差）+ 资产温度（GLD/BTC）
+    ├── market_scorer.py      # 指数温度（6 宽基：SPY/QQQ/DIA/IWM/SOXX/RSP 各一套三维 + 温差）+ 资产温度（GLD/BTC）
+    ├── sector_scorer.py      # 11 行业板块温度 / RS / 四象限 / 广度（2026-11-14 新增）
     ├── technical_analysis.py # 道氏三层趋势 + 支撑/压力（Swing Pivot 聚类）+ 盈亏比
     ├── top_detector.py       # 顶部信号检测
     ├── bottom_detector.py    # 底部信号检测
@@ -108,14 +109,15 @@ src/trader_analysis/
     ├── market_clock.py       # 交易时钟：判定 K 线是否已收盘（拦截盘中半截 K 线）
     │
     │── Part C: API 服务层 ──────────────────────────
-    ├── api_server.py         # FastAPI 服务（38 个路由，含 8 个写端点）
+    ├── api_server.py         # FastAPI 服务（41 个路由：33 读 + 8 写）
     │
     │── ❌ Part D: 认证层 —— 已彻底移除 ──────────────
-    │   （auth.py / auth_storage.py 于 v2.8+ 从仓库删除；cli.py 的 create-admin 因此断链）
+    │   （auth.py / auth_storage.py 于 v2.8+ 从仓库删除；cli.py 的 create-admin 命令
+    │    已于 2026-10-19 一并删除；遗留的 users 表无任何代码读写）
     │
     │── Part E: 标的池管理 ──────────────────────────
     ├── watchlist_storage.py  # watchlist 表 CRUD + 迁移
-    ├── stock_info_fetcher.py # 富途选股/信息填充接口（search_stocks 已实现但无路由调用）
+    ├── stock_info_fetcher.py # 富途信息填充接口（fetch_stock_info / fetch_snapshot_batch；条件选股已于 2026-11-30 删除）
     │
     │── Part F: 基本面分析 ──────────────────────────
     ├── fundamental_fetcher.py # yfinance 数据批量采集
@@ -164,25 +166,35 @@ logs/
 ## 标的池管理
 
 > ⚠️ **勘误（2026-10-12）**：本节此前写「标的池通过 `data/watchlist.json` 统一管理…新增或删除标的只需编辑 json，无需改代码」——
-> **这个说法已过时**。标的主数据源现在是 **SQLite `watchlist` 表**（195 行，26 个分类），
-> 通过标的管理页或 `POST/PATCH/DELETE /api/watchlist` 增删改。
+> **这个说法已过时**。标的主数据源现在是 **SQLite `watchlist` 表**（数量与分类都按表内实际值动态聚合，
+> 不是固定值；2026-11-30 本地快照 198 只），通过标的管理页或 `POST/PATCH/DELETE /api/watchlist` 增删改。
 >
 > ⚠️ **勘误（2026-11-01）**：`data/watchlist.json` **已删除**，代码中不再有 JSON 回退路径，
 > `migrate-watchlist` 命令与 `watchlist_storage.migrate_from_json()` 一并移除。
 > DB 为空的场景（全新 clone）下标的池为空并记 warning，不再回退到静态文件。
+>
+> ⚠️ **勘误（2026-11-30）**：下方原先贴的「`config.py` 实际实现」是**带 `_WATCHLIST_FROM_JSON` 回退的旧版示例**，
+> 与上一条勘误自相矛盾，已按当前 `config.py:get_watchlist()` 重写。表空时返回 `[]`，**没有任何静态文件回退**。
 
 标的池由 SQLite `watchlist` 表管理，`config.py` 通过**动态属性**暴露（每次访问都查库，所以改完无需重启）：
 
-- **WATCHLIST**：`["US.QQQ", "US.SPY", ..., "US.MCD"]`（当前 195 只，供 runner/init_history/daily_update 使用）
+- **WATCHLIST**：活跃标的代码列表（供 runner / init_history / daily_update 使用；数量随增删变化）
 - **WATCHLIST_DETAIL**：带 name/category/tags/futu_code 的完整列表（供 API 返回前端）
-- **WATCHLIST_CATEGORIES**：分类映射（如 `"mag7": "MAG7"`）
+- **WATCHLIST_CATEGORIES**：分类映射（如 `"mag7": "MAG7"`），按表内 `category` 动态聚合
 
 ```python
-# config.py 实际实现（简化）
+# config.py 实际实现（简化，2026-11-30 核对）
 def get_watchlist() -> list[str]:
-    if watchlist_count() > 0:          # 表非空 → 用 DB
+    """从 SQLite 读取活跃标的代码（唯一数据源）。表为空时返回 []。"""
+    if not _db_ready():                      # DB 文件不存在
+        logger.warning("数据库不存在，标的池为空")
+        return []
+    from trader_analysis.futu_strategy.watchlist_storage import get_all_codes
+    try:
         return get_all_codes()
-    return _WATCHLIST_FROM_JSON        # 表空 → 回退 JSON
+    except sqlite3.OperationalError:         # watchlist 表尚未创建
+        logger.warning("watchlist 表尚未创建，标的池为空")
+        return []
 ```
 
 新增或删除标的：走 API / 管理页；**改完必须跑 `init` 拉历史数据**，`score` / `scan-signals` 才会纳入。
@@ -201,7 +213,7 @@ def get_watchlist() -> list[str]:
 | API 服务 | [`reference/api.md`](../reference/api.md) | FastAPI 应用；端点清单、字段说明、实现要点与历史沿革都在那里（原 `api-server.md` 已合并删除） |
 | 标的池管理 | [watchlist.md](../modules/watchlist.md) | watchlist 表结构、CRUD API、导入流程 |
 | 基本面分析 | [fundamental.md](../modules/fundamental.md) | yfinance 采集 + 5 因子基本面评分 |
-| 仓位策略 | [market-temperature.md](../modules/market-temperature.md) | ⚠️ **含大量已废弃的 6 维度 / VIX 内容**，现状见 `market_scorer.py` |
+| 仓位策略 | [market-temperature.md](../modules/market-temperature.md) | 三维温度 50/35/15、6 宽基 + 11 板块 + 单资产、口径反转、仓位映射（2026-11-30 已重写，以当前实现为准） |
 
 > ⚠️ **勘误（2026-10-12）**：① 指标/评分两行的「9 项加权评分」已改为 **6 因子**；
 > ② 此前缺失的 part_e / part_f / position-sizing 三份文档已补入索引；
@@ -274,8 +286,10 @@ def get_watchlist() -> list[str]:
 └─ 前端渲染：K 线图 + MA 叠加 + RSI 副图 + MACD 副图 + 评分面板
 ```
 
-> ⚠️ **勘误（2026-10-12）**：此前写「无数据返回 **404** + 提示」——现统一为 **HTTP 200 + `{data: null, message}`**（v2.3 起）。
+> ⚠️ **勘误（2026-10-12）**：此前写「无数据返回 **404** + 提示」——现统一为 **HTTP 200**（v2.3 起），前端不再 catch 404。
 > `GET /api/watchlist` 也已不再经 `config` 而是直接读 `watchlist` 表。
+> ⚠️ **补充（2026-11-30）**：无数据**并非全部**返回 `{data: null, message}` —— 按标的查询的端点如此，
+> 列表/序列类端点返回空数组（`[]`），`/api/daily-picks` 返回 `{data: [], message}`。详见 `reference/api.md`「响应状态码」。
 
 ### 首次初始化流程
 
@@ -305,7 +319,7 @@ python -m trader_analysis init
 ## 运行环境与依赖
 
 ### Python 版本
-- Python 3.10+
+- **Python 3.11+**（`pyproject.toml` 元数据仍写 ≥3.10，但 `requirements*.txt` 锁定的 pandas 3.0.1 要求 ≥3.11；与根目录 README / AGENTS 一致）
 
 ### 依赖包
 
@@ -391,7 +405,7 @@ trader-analysis run
 | B 存储层 | 数据库文件不存在 | `init_db()` 自动建表 |
 | B 存储层 | UPSERT 冲突 | `INSERT OR REPLACE` 自动覆盖旧数据 |
 | B 初始化 | 中途失败 | 断点续传，重新运行自动跳过已完成标的 |
-| C API 层 | 查询的标的无数据 | **返回 HTTP 200 + `{data: null, message}`** |
+| C API 层 | 查询的标的无数据 | **HTTP 200**；按标的查询返回 `{data: null, message}`，列表/序列类返回空数组（详见 `reference/api.md`） |
 
 > ⚠️ **勘误（2026-10-12）**：
 > ① 删除了两条已失效的场景 ——「CNN F&G 接口超时/失败，该项得 0 分」与「VIX 数据获取失败，该项得 0 分」，
@@ -465,5 +479,5 @@ STOCK_AND_OPTION 类型模拟账户查询持仓/资金时必须传此参数，�
 
 ---
 
-*文档版本：v2.3 | 最后更新：2026-05-05*
-*适用环境：富途 OpenAPI + Python 3.10+ | 交易环境：模拟盘（SIMULATE）*
+*文档版本：v2.3（2026-11-30 全量审计校正） | 最后更新：2026-11-30*
+*适用环境：富途 OpenAPI + Python 3.11+ | 交易环境：模拟盘（SIMULATE）*
