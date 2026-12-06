@@ -1,0 +1,48 @@
+# TraderAnalysis 后端 Docker build 忽略清单
+# 目的：避免把运行产物、密钥、大体积数据打进镜像（镜像应只含可重建的代码+依赖）
+
+# Python 运行产物
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# 虚拟环境
+.venv/
+venv/
+
+# 数据（SQLite 不入库也不入镜像，运行时 bind mount）
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# 日志
+logs/
+*.log
+
+# 密钥与本地配置（.env 永不进镜像）
+.env
+.env.*
+
+# Git
+.git/
+.gitignore
+
+# 测试与缓存
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# IDE
+.vscode/
+.idea/
+
+# 部署文件本身（不在 build context 内使用）
+deploy/docker/*.yml
+
+# 文档草稿与未跟踪内容（按需保留，避免把 proposals/specs 打进镜像）
+docs/proposals/
