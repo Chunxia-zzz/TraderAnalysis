@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timezone
 
 from trader_analysis.futu_strategy import config
 
@@ -214,7 +214,7 @@ def update_stock(code: str, fields: dict) -> tuple[dict | None, list[str]]:
     if "tags" in valid_fields:
         valid_fields["tags"] = json.dumps(valid_fields["tags"], ensure_ascii=False)
 
-    now = datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%S")
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
     valid_fields["updated_at"] = now
 
     set_clause = ", ".join(f"{k} = ?" for k in valid_fields)
@@ -262,7 +262,7 @@ def refresh_snapshot(code: str, snapshot_data: dict) -> None:
     valid = {k: v for k, v in snapshot_data.items() if k in SNAPSHOT_FIELDS}
     if not valid:
         return
-    now = datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%S")
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
     valid["updated_at"] = now
 
     set_clause = ", ".join(f"{k} = ?" for k in valid)

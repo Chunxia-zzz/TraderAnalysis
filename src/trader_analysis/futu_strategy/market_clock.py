@@ -48,7 +48,7 @@
 from __future__ import annotations
 
 import os
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 __all__ = [
@@ -100,7 +100,7 @@ def now_in_market(code: str, now: datetime | None = None) -> datetime:
     """取该市场的当前本地时间。`now` 传入时必须带时区（用于测试注入）。"""
     tz = market_tz(code)
     if now is None:
-        return datetime.now(datetime.UTC).astimezone(tz)
+        return datetime.now(timezone.utc).astimezone(tz)
     if now.tzinfo is None:
         raise ValueError("now 必须带时区信息")
     return now.astimezone(tz)
