@@ -99,9 +99,28 @@ wsl -d Ubuntu-24.04 -- docker exec ollama ollama list
 | Ollama 模型卷 | Docker volume `ollama` |
 | 编译环境说明 | `WeKnora/BUILD_ENV.md` |
 
-## 六、踩坑提醒（复用）
+## 六、docs 增量同步（P2）
+
+把 `docs/` 目录的 markdown 变更同步到 WeKnora 知识库。脚本 `scripts/weknora_sync_docs.py`。
+
+```bash
+# 在 WSL 内执行（能访问 localhost:8090 和 /mnt/f/TraderAnalysis/docs）
+cd /mnt/f/TraderAnalysis
+export WEKNORA_PASSWORD="<密码>"          # 不从命令行明文传，用环境变量
+export WEKNORA_KB_ID="8e6f6968-15ff-442b-a623-e35d98dea801"
+python3 scripts/weknora_sync_docs.py --docs-dir docs
+```
+
+- **检测逻辑**：对比 `data/weknora_sync_baseline.json`（hash 指纹，不入库）识别新增/修改/删除
+- **动作**：新增/修改 → 删旧传新；删除 → 移除；无变更 → 直接跳过（幂等）
+- **红线**：`docs/guides/reports-index.md` 硬编码排除
+- **已知限制**：`README.md` 这类同名文件（根/archive/guides 各一个）在 WeKnora 里 title 撞名，因平台 fileName 参数不生效；如需精确删除需手动处理
+
+## 七、踩坑提醒（复用）
 
 1. **WSL 必须被「唤醒」**：Windows 开机不会自动启动 WSL，需手动 `wsl -d Ubuntu-24.04` 一次（或设开机任务）。
 2. **容器内连 Ollama 用 `host.docker.internal:11434`**，不是 localhost。
 3. **端口约定**：WeKnora app=8090（避开 trader-frontend 的 8080）。
 4. **不要删 `~/weknora` 和 Docker volumes**，否则知识库和模型数据会丢。
+5. **WeKnora 删除文档是异步的**：删旧传新中间要 `sleep 1` + 409 重试，否则同名上传撞 409。
+6. **WeKnora 删除 API 路径是 `/api/v1/knowledge/{id}`**（不是 `/knowledge-bases/{kb}/knowledge/{id}`，后者 404）。
