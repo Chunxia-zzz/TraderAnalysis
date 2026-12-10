@@ -150,6 +150,8 @@ data/target_allocation.json
 # DB 备份（每个 ~70MB，仅本地留存，禁止入库）
 data/*.db.bak-*
 data/_backup/
+# WeKnora 同步基线（运行时产物，hash 指纹，不入库）
+data/weknora_sync_baseline.json
 logs/
 # 日更报告草稿（正文含账户资产与持仓明细，红线不入库；正式版归档到资料库空间）
 reports/
