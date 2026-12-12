@@ -4,6 +4,7 @@
 > 当前为 **v4** 版本（v2.4 重构 + v2.9 调优），不依赖 Futu OpenD，可纯离线运行。
 >
 > **权威口径**：`src/trader_analysis/futu_strategy/scorer.py`。本文档的因子编号、名称、顺序、权重均以该文件为准。
+> **状态：有效**（与代码一致；若代码变更未同步本文档，状态应转「需复核」）
 
 ---
 
@@ -28,7 +29,7 @@
 | C4 | 日线 RSI6 | **20** | `(80 - rsi) / 60`，截断至 [0,1] | `scorer.py:94` `_score_daily_rsi` |
 | C5 | 周线 MACD 百分位 | **10** | `1 - percentile_rank(52)` | `scorer.py:106` `_score_weekly_macd_pct` |
 | C6 | 60 日回撤 | **15** | `(drawdown - 0.05) / 0.20`，截断至 [0,1] | `scorer.py:118` `_score_drawdown` |
-| + | 大盘温度加成 | 最多 **+15** | `composite > 60` 时 `(composite-60)/40 * 15` | `scorer.py:180-185` |
+| + | 大盘温度加成 | 最多 **+15** | `composite > 60` 时 `(composite-60)/40 * 15` `[需确认：口径反转]` | `scorer.py:180-185` |
 
 > **权重合计 100**，权威来源 `scorer.py:27-34` 的 `WEIGHTS` 字典。
 >
