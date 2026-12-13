@@ -4,6 +4,24 @@
 
 ---
 
+## [2026-12-13] WeKnora 接入 P0-P4（对外只读 MCP 服务）
+
+**为什么做**：把 TraderAnalysis 静态知识（docs + 认可问答）接进 WeKnora 语义检索，最终通过只读 MCP 端点对外提供「带出处、可信度可判断」的问答服务。
+
+分五阶段落地（详见 `docs/proposals/weknora-p0-p4-acceptance.md` 验收文档）：
+
+- **P0 部署验证**（`specs/007-weknora-p0-validation`）：WSL Docker + 本地 Ollama 部署，验证「静态知识接入语义检索」可行，暴露「检索好≠回答好（生成不可控）」问题。
+- **P1 文档修正**：消除 `scoring.md` 因子编号 F1~F6 与代码 C1~C6 不一致；加概念消歧（个股评分 vs 市场温度）；补证据锚定（文件:行号）。
+- **P2 增量同步**（`specs/009-weknora-doc-sync`）：新增 `scripts/weknora_sync_docs.py`，hash 基线对比，docs 变更自动同步到 WeKnora（幂等、红线排除 reports-index.md）。
+- **P3 状态管理**（`specs/010-weknora-status-mgmt`）：文档加「状态：有效」字段 + 重点结论 `[需确认]` 标注；新建认可问答库（3 条 QA 验证问答）。
+- **P4 对外 MCP**（`specs/011-weknora-mcp-expose`）：发布只读 MCP 端点（9 读工具、关 3 写工具、限流 60/分钟、库隔离 2 库）。
+
+**新增文件**：`scripts/weknora_sync_docs.py`、`docs/guides/weknora-env-startup.md`、`docs/guides/weknora-mcp-access.md`、`docs/proposals/weknora-p0-validation-report.md`、`docs/proposals/weknora-p0-p4-acceptance.md`。
+
+**环境依赖**：WSL Ubuntu-24.04（迁移至 F 盘）+ Docker + 本地 Ollama（qwen2.5:3b / nomic-embed-text / Qwen3-Reranker-0.6B）。
+
+---
+
 ## [2026-11-30] 文档与代码一致性全量治理 + 决策落地
 
 **为什么做**：以真实代码反查架构 / 路由 / 数据模型，逐份核对根目录入口层与 `docs/`，修正

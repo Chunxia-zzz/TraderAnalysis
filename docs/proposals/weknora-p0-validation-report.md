@@ -68,10 +68,12 @@
 
 ## 六、遗留事项
 
-- [ ] 修复 `scoring.md` 文档过薄问题（P1 核心）
-- [ ] 验证 `search_knowledge`（MCP 工具）路径下生成质量是否更好
-- [ ] 沉淀正式部署文档 `docs/guides/weknora-p0-deploy.md`（含 WSL 迁移、端口、模型配置等踩坑）
-- [ ] 更新 CHANGELOG
+> ⚠️ 勘误（2026-12-13）：以下事项在 P1-P4 推进中大部分已完成，仅「更新 CHANGELOG」一度遗漏（已于 2026-12-13 补上）。
+
+- [x] 修复 `scoring.md` 文档过薄问题（P1 已完成：消除 F/C 编号不一致 + 概念消歧）
+- [x] 验证 `search_knowledge`（MCP 工具）路径下生成质量（P4 已验证：MCP search 返回带出处结构化结果）
+- [x] 沉淀正式部署文档（已产出 `docs/guides/weknora-env-startup.md`，替代原计划的 weknora-p0-deploy.md）
+- [x] 更新 CHANGELOG（2026-12-13 补记）
 
 ## 七、关键踩坑记录（复用）
 
