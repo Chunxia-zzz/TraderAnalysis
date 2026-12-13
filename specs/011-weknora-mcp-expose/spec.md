@@ -4,9 +4,11 @@
 
 **Created**: 2026-12-12
 
-**Status**: Draft
+**Status**: Implemented（2026-12-12 已实现只读端点）— 2026-12-13 决策：**放弃对外**，MCP 仅保留本地使用（线上服务器 1.8GB 内存无法承载 Ollama + WeKnora）。
 
 **Input**: User description: "继续 P4：把 WeKnora 知识库通过只读 MCP 端点对外提供，让第三方能只读提问。"
+
+> ⚠️ 决策记录（2026-12-13）：本 spec 原始意图是「对外提供 MCP」。实现后因线上服务器资源不足，改为「仅本地使用、不对外」。本 spec 的「第三方/对外」表述保留为原始设计意图，实际操作状态见 `docs/guides/weknora-mcp-access.md`。
 
 ## User Scenarios & Testing *(mandatory)*
 
