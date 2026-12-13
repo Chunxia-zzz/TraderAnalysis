@@ -5,7 +5,7 @@
 
 **说明**: P0 是环境部署 + 验证，非代码功能开发。任务中标注 `[手动]` 的步骤需要用户在本机操作系统层面操作（BIOS 设置、安装软件），AI 无法在沙箱内代劳；其余步骤 AI 可辅助执行。
 
-> ⚠️ **勘误（2026-12-13）**：本 tasks 是「Docker Desktop + Hyper-V」草案。实际落地时因本机 Docker Desktop 不可用，改走 **WSL Docker + 本地 Ollama**。对应差异：部署后端 = WSL Docker（非 Docker Desktop）；app 端口 = **8090**（非 8080）；对话模型 = **qwen2.5:3b**（非 qwen3:8b）；embedding = **nomic-embed-text**（非 bge-m3）；知识库名 = **Traderalaysis知识库**（非「交易系统知识」）；沉淀文档 = **docs/guides/weknora-env-startup.md**（非 weknora-p0-deploy.md）。真实落地过程见 `docs/proposals/weknora-p0-validation-report.md`。
+> ⚠️ **勘误（2026-12-13）**：本 tasks 是「Docker Desktop + Hyper-V」草案。实际落地时因本机 Docker Desktop 不可用，改走 **WSL Docker + 本地 Ollama**。对应差异：部署后端 = WSL Docker（非 Docker Desktop）；app 端口 = **8090**（非 8080）；对话模型 = **qwen2.5:3b**（非 qwen3:8b）；embedding = **nomic-embed-text**（非 bge-m3）；知识库名 = **TraderAnalysis知识库**（非「交易系统知识」）；沉淀文档 = **docs/guides/weknora-env-startup.md**（非 weknora-p0-deploy.md）。真实落地过程见 `docs/proposals/weknora-p0-validation-report.md`。
 
 ---
 

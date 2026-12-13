@@ -51,7 +51,7 @@
 1. **工具白名单**：用 WeKnora 的 `default_tools`（9 个读工具，不含 3 个写工具），或显式传 9 个读工具名。经侦察确认：`default_tools` 恰好就是 9 个读工具（写工具 destructive=True 默认不勾选）。
 
 2. **库授权**：
-   - 主库 `Traderalaysis知识库` = `8e6f6968-15ff-442b-a623-e35d98dea801`
+   - 主库 `TraderAnalysis知识库` = `32bfb452-c949-4c50-b954-b6a4ba5bb70e`
    - 认可问答库 = `40e6fc78-a128-4aa3-acf2-875090ac32eb`
 
 3. **限流阈值**：`rate_limit_per_minute = 60`（保守值，供第三方正常提问，又防明显滥用）。

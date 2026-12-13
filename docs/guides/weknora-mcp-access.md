@@ -24,7 +24,7 @@
 
 | 库 | id |
 |---|---|
-| 主库 `Traderalaysis知识库` | `8e6f6968-15ff-442b-a623-e35d98dea801` |
+| 主库 `TraderAnalysis知识库` | `32bfb452-c949-4c50-b954-b6a4ba5bb70e` |
 | 认可问答库 | `40e6fc78-a128-4aa3-acf2-875090ac32eb` |
 
 ## 三、工具清单（只读，9 个）

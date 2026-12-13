@@ -28,7 +28,7 @@
 
 **Constraints**: 红线——`docs/guides/reports-index.md` 及含账户信息的文档硬编码排除；同步基线不入库
 
-**Scale/Scope**: 单知识库 `Traderalaysis知识库`，docs/ 下约 20 篇 markdown
+**Scale/Scope**: 单知识库 `TraderAnalysis知识库`，docs/ 下约 20 篇 markdown
 
 ## Constitution Check
 

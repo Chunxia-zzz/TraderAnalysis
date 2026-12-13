@@ -107,7 +107,7 @@ wsl -d Ubuntu-24.04 -- docker exec ollama ollama list
 # 在 WSL 内执行（能访问 localhost:8090 和 /mnt/f/TraderAnalysis/docs）
 cd /mnt/f/TraderAnalysis
 export WEKNORA_PASSWORD="<密码>"          # 不从命令行明文传，用环境变量
-export WEKNORA_KB_ID="8e6f6968-15ff-442b-a623-e35d98dea801"
+export WEKNORA_KB_ID="32bfb452-c949-4c50-b954-b6a4ba5bb70e"
 python3 scripts/weknora_sync_docs.py --docs-dir docs
 ```
 

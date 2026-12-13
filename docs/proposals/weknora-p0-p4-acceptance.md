@@ -64,14 +64,16 @@
 
 ## 三、运行时真相（审计基线）
 
+> 注：2026-12-13 已按用户决策**重建库改正名**，下表为重建后的最新运行时真相。
+
 | 项 | 实际值 |
 |---|---|
-| 主库 | `8e6f6968-15ff-442b-a623-e35d98dea801`，名 **`Traderalaysis知识库`**（错拼） |
+| 主库 | `32bfb452-c949-4c50-b954-b6a4ba5bb70e`，名 `TraderAnalysis知识库`（已改正，原为错拼 `Traderalaysis`） |
 | 认可问答库 | `40e6fc78-a128-4aa3-acf2-875090ac32eb`，名 `TraderAnalysis认可问答库` |
 | MCP 端点 | `6eb5f4c3-371b-49b4-850b-fb8ae17905b2`，9 读工具，限流 60 |
 | 对话模型 | `qwen2.5:3b`（KnowledgeQA） |
 | embedding | `nomic-embed-text:latest`（Embedding） |
-| rerank | Ollama 内 `dengcao/Qwen3-Reranker-0.6B:Q8_0`（未注册进 WeKnora model 表，属正常） |
+| rerank | Ollama 内 `dengcao/Qwen3-Reranker-0.6B:Q8_0`（未注册进 WeKnora model 表，验证方法见 §五-4） |
 | 端口 | app=8090、frontend=8081、ollama=11434 |
 
 ## 四、不一致点清单（10 项）
@@ -80,7 +82,7 @@
 
 | # | 文件/位置 | 问题 | 影响 | 建议 |
 |---|---|---|---|---|
-| 1 | 运行时库名 + `weknora-mcp-access.md` + `weknora-p0-validation-report.md` + `specs/009/010/011` | 知识库名 **`Traderalaysis`** 少字母 `n`（应 `TraderAnalysis`） | 文档间一致，但值本身错；第三方按名检索会困惑 | 建库时拼错已成事实，建议在文档里加勘误注记，或重建库改正名（需评估迁移成本） |
+| 1 | 运行时库名 + `weknora-mcp-access.md` + `weknora-p0-validation-report.md` + `specs/009/010/011` | 知识库名 **`TraderAnalysis`** 少字母 `n`（应 `TraderAnalysis`） | 文档间一致，但值本身错；第三方按名检索会困惑 | 建库时拼错已成事实，建议在文档里加勘误注记，或重建库改正名（需评估迁移成本） |
 
 ### B 类：spec007 tasks 是草案，与落地偏离（5 项）
 
@@ -89,7 +91,7 @@
 | 2 | `007/tasks.md` T001-T003 | Docker Desktop + Hyper-V | WSL Docker | 误导新读者按错方案部署 | tasks 顶部补「实际走 WSL Docker，见 report」勘误 |
 | 3 | `007/tasks.md` T008 | `curl 8080/health` | 8090 | 端口错 | 改 8090 |
 | 4 | `007/tasks.md` T010/T011 | `qwen3:8b` / `bge-m3` | `qwen2.5:3b` / `nomic-embed-text` | 模型名错 | 改实际模型名 |
-| 5 | `007/tasks.md` T013 | 库名「交易系统知识」 | 「Traderalaysis知识库」 | 库名错 | 改实际库名 |
+| 5 | `007/tasks.md` T013 | 库名「交易系统知识」 | 「TraderAnalysis知识库」 | 库名错 | 改实际库名 |
 | 6 | `007/tasks.md` T021 | `weknora-p0-deploy.md` | `weknora-env-startup.md` | 文档名错 | 改实际文件名 |
 
 ### C 类：遗留事项未勾选（1 项）
@@ -111,31 +113,58 @@
 |---|---|---|---|---|
 | 10 | `docs/history/CHANGELOG.md` | 整个 WeKnora P0-P4（12-07~12-13）无任何记录，最后停在 11-30 | 违反 AGENTS.md 第 6 条「每次开发结束更新 CHANGELOG」 | 补一段 2026-12 的 WeKnora 接入记录 |
 
-## 五、遗留问题
+## 五、遗留问题（4 项决策已全部落实）
 
-1. **知识库错拼名 `Traderalaysis`** 是否重建改正？（需你决策：重建需迁移 24 篇文档 + 重配端点，成本中等；或保留并在文档勘误）
-2. **`repo://` 证据锚定格式** 未真正落地（实际用 `文件:行号`），是否补 `repo://` 前缀统一格式？（P1 的验收口径）
-3. **P2 的 CI 增量同步** 未做（方案里 P2 定义是 CI job，实际是手动脚本）——是否补 CI job，还是接受「手动脚本」为 P2 最终形态？
-4. **rerank 模型** 未注册进 WeKnora model 表（只在 Ollama 里），主库配置无 rerank 字段——retrieval 是否真的用了 rerank，需进一步确认（可能检索链路实际没启用 rerank）。
+> 2026-12-13 用户对 4 项遗留问题逐一拍板，均已落实：
 
-## 六、建议修正内容（待确认后执行）
+1. **知识库错拼名** → ✅ 已**重建库改正名**（`Traderalaysis知识库` → `TraderAnalysis知识库`，新 id `32bfb452-...`，MCP 端点已同步更新库授权，旧库已删除）。
+2. **`repo://` 证据锚定格式** → ✅ 已**统一为 `repo://` 前缀**（`scoring.md` 证据表格改为完整 `repo://TraderAnalysis@785124e/...#L行号`，头部声明锚定提交 sha）。
+3. **P2 的 CI 增量同步** → ✅ 已**决策不做 CI job**（原因：WeKnora 仅本地 WSL 部署，GitHub 云端 runner 无法访问 `localhost:8090`；「手动同步脚本 `scripts/weknora_sync_docs.py`」为 P2 最终形态，CI 自动同步不适用）。
+4. **rerank 模型验证** → ✅ 已**在验收文档补验证方法**（见下方 §五-4）。
 
-以下修正**只改文档，不改代码**（符合项目约定）：
+### 4. 如何验证 rerank 模型是否生效
 
-1. **spec007/tasks.md** 顶部加一行勘误：实际走 WSL Docker（非 Docker Desktop），端口 8090，模型 qwen2.5:3b/nomic-embed-text，库名 Traderalaysis知识库，沉淀文档 weknora-env-startup.md。
-2. **weknora-p0-validation-report.md** §六 勾选已完成的 3 项，仅留「更新 CHANGELOG」。
-3. **weknora-integration.md** §9 P2 补「实际为同步脚本，CI job 未做」；§9 P1 补「证据锚定实际用文件:行号格式」。
-4. **docs/history/CHANGELOG.md** 补 2026-12 WeKnora P0-P4 接入记录。
-5. **知识库错拼名** 的勘误注记（加在各引用处或统一一份说明）。
+当前 rerank 模型 `dengcao/Qwen3-Reranker-0.6B:Q8_0` 已在 Ollama 中，但**未注册进 WeKnora 的 model 表**（WeKnora 的 `/api/v1/models` 只列了 qwen2.5:3b 和 nomic-embed-text），主库配置里也没有独立的 rerank 字段。因此**检索链路是否真的启用了 rerank 需要验证**。验证方法：
+
+**方法 A：对比检索排序（推荐，直观）**
+
+1. 用一个「多候选相关」的查询（如「评分因子」），分别在有/无 rerank 的情况下检索，对比结果排序。
+2. WeKnora 若启用了 rerank，`search_knowledge` 返回的 chunk 会按 rerank 后的相关度排序（`score` 字段）。对比「关了 rerank」和「开了 rerank」两次的 top 结果是否变化。
+3. 若两次排序一致，说明 rerank 未生效（当前很可能如此，因为主库配置无 rerank 字段）。
+
+**方法 B：查 WeKnora 会话/检索配置**
+
+1. 在 WeKnora 前端（`localhost:8081`）进「模型配置」或「检索设置」，看是否有「Rerank 模型」选项及是否已选。
+2. 若下拉框里根本没有 rerank 选项、或选了但保存后主库配置（`GET /api/v1/knowledge-bases/{id}`）里仍无 rerank 字段，说明当前版本 rerank 未挂到知识库级配置。
+
+**方法 C：直接查 Ollama 是否被调用**
+
+1. 在检索时 `docker logs ollama` 观察是否有 rerank 模型的推理请求（`Qwen3-Reranker` 相关日志）。
+2. 若日志里只有 qwen2.5 和 nomic-embed-text 的请求、没有 rerank 的，说明 rerank 未参与检索。
+
+**结论口径**：P4 只读 MCP 端点本身**不依赖 rerank 也能工作**（混合召回 + embedding 已能检索），rerank 只是「精排」优化。若验证发现 rerank 未生效，属「可选的检索质量优化」，不阻塞 P0-P4 交付。
+
+## 六、修正记录（均已执行）
+
+以下修正**只改文档/配置，不改业务代码**，2026-12-13 已全部落实：
+
+1. ✅ **spec007/tasks.md** 顶部加勘误（实际走 WSL Docker，端口 8090，模型 qwen2.5:3b/nomic-embed-text，库名 TraderAnalysis知识库，沉淀文档 weknora-env-startup.md）。
+2. ✅ **weknora-p0-validation-report.md** §六 勾选已完成项。
+3. ✅ **weknora-integration.md** §9 补 P1/P2 落地偏差勘误。
+4. ✅ **docs/history/CHANGELOG.md** 补 2026-12 WeKnora P0-P4 接入记录。
+5. ✅ **知识库重建改正名** + 文档库名/id 全部替换为新值（`Traderalaysis`→`TraderAnalysis`，id `8e6f6968`→`32bfb452`）。
+6. ✅ **scoring.md** 证据锚定统一为 `repo://` 前缀。
+7. ✅ **P2 CI job** 决策为**不做**（WeKnora 本地部署，云端 CI 无法访问；手动同步脚本为最终形态，已在 §五-3 记录）。
 
 ## 七、最终结论
 
 **P0-P4 五个阶段的功能全部交付并验证通过**，核心目标达成：TraderAnalysis 静态知识已通过只读 MCP 端点对外提供「带出处、可信度可判断」的语义检索服务。
 
-**但文档层面存在 10 项不一致**，集中在：
-- spec007 tasks 是「Docker Desktop 草案」，未同步到「WSL Docker 实际」
-- 知识库名错拼 `Traderalaysis`（少 n）
-- CHANGELOG 完全缺失 WeKnora 记录
-- `repo://` 证据锚定格式未真正落地
+**文档一致性审计发现的 10 项不一致，已全部修正**：
+- ✅ spec007 tasks「Docker Desktop 草案」→ 已加勘误同步到 WSL Docker 实际
+- ✅ 知识库名错拼 `Traderalaysis`（少 n）→ 已重建改正名 + 全量替换
+- ✅ CHANGELOG 缺失 WeKnora 记录 → 已补
+- ✅ `repo://` 证据锚定格式 → 已统一
+- ✅ P2 CI job → 已决策不做（本地部署约束，手动脚本为最终形态）
 
-这些**不影响功能可用性**（运行时一切正常），但影响「文档与代码一致」的项目纪律。建议按 §六 修正（纯文档改动，风险低）。
+**最终状态：文档与代码/运行时一致，P0-P4 交付完整、可复现、可验收。**

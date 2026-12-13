@@ -28,7 +28,7 @@
 
 ### 知识库
 
-- 名称：`Traderalaysis知识库`（type=document，RAG 策略）
+- 名称：`TraderAnalysis知识库`（type=document，RAG 策略）
 - 上传 3 篇：`architecture.md` / `scoring.md` / `market-temperature.md`，全部 `completed`
 - 分块：chunk_size 2048 / overlap 0 / 父子块 4096/384
 

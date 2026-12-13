@@ -66,7 +66,7 @@
 ### Functional Requirements
 
 - **FR-001**: 系统 MUST 创建一个**只读** MCP 端点，工具白名单只含 9 个读工具，不含 3 个写工具（add/update/delete_document）。
-- **FR-002**: 系统 MUST 指定端点授权范围为主库（`Traderalaysis知识库`）+ 认可问答库，不授权其他库。
+- **FR-002**: 系统 MUST 指定端点授权范围为主库（`TraderAnalysis知识库`）+ 认可问答库，不授权其他库。
 - **FR-003**: 系统 MUST 设置限流阈值（rate_limit_per_minute）。
 - **FR-004**: 端点 token MUST 走安全存储（不硬编码入库），token 只返回一次，丢失需能重建。
 - **FR-005**: 端点配置 MUST 沉淀成文档，供第三方接入（记录 endpoint_id、接入方式、工具清单）。
@@ -90,6 +90,6 @@
 
 - **工具白名单**: 用 WeKnora 的 `default_tools`（恰好就是 9 个读工具），或显式传 9 个读工具名。
 - **限流阈值**: 采用一个保守值（如 60 次/分钟），具体数值在实现时确定并记录。
-- **库授权**: 主库 id `8e6f6968-15ff-442b-a623-e35d98dea801` + 认可问答库 id `40e6fc78-a128-4aa3-acf2-875090ac32eb`。
+- **库授权**: 主库 id `32bfb452-c949-4c50-b954-b6a4ba5bb70e` + 认可问答库 id `40e6fc78-a128-4aa3-acf2-875090ac32eb`。
 - **default_agent_id**: 暂不绑定 agent（ask 工具可能用默认），或按需配置，实现时确认。
 - **红线**: 端点 token 不入库，只在文档里记录「如何获取 token」，不记录 token 值本身。

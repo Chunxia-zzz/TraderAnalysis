@@ -82,7 +82,7 @@
 
 - **同步基线（Sync Baseline）**: 记录每个已同步文档的路径 + 内容 hash 的文件，是增量对比的基准。运行期产物，不入库。
 - **文档（Document）**: docs/ 下的 markdown 文件，同步到 WeKnora 的对象。
-- **知识库（Knowledge Base）**: WeKnora 中的目标知识库（当前为 `Traderalaysis知识库`）。
+- **知识库（Knowledge Base）**: WeKnora 中的目标知识库（当前为 `TraderAnalysis知识库`）。
 
 ## Success Criteria *(mandatory)*
 
@@ -95,7 +95,7 @@
 
 ## Assumptions
 
-- **同步目标**: 当前只同步到 WeKnora 的 `Traderalaysis知识库`（id 见 P0 报告），暂不考虑多知识库。
+- **同步目标**: 当前只同步到 WeKnora 的 `TraderAnalysis知识库`（id 见 P0 报告），暂不考虑多知识库。
 - **范围**: 只同步 `docs/` 下的 markdown 文件，不涉及 `src/` 代码的自动文档生成（那属后续「代码→文档」能力，非本 spec 范围）。
 - **同步方式**: 通过 WeKnora HTTP API（登录拿 token → 删旧文档 → 传新文档），复用 P0 已验证的 API 路径。
 - **运行环境**: 脚本在 WSL 内运行（能访问 WeKnora 的 localhost:8090 和 docs/ 路径），或 Windows 侧运行但需访问 WSL 的端口。

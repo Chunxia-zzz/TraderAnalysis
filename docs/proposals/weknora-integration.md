@@ -203,7 +203,7 @@ repo://TraderAnalysis@<git-sha>/src/trader_analysis/futu_strategy/scorer.py#L141
 | **P3 状态管理** | status 字段 + 已认可问答库 | 可信度可判断 | 小 | 过时口径被标「需复核」 |
 | **P4 对外 MCP** | 只读端点 + 限流 + 白名单 | 第三方可接入 | 小（原生） | 只读 token 无法写 |
 
-> ⚠️ 勘误（2026-12-13）：实际落地与上表有两点偏差——① P1 证据锚定实际用 `文件:行号` 格式（如 `scorer.py:27-34`），**未用 `repo://` 前缀**；② P2 实际落地为「手动/脚本 `scripts/weknora_sync_docs.py`」，**未做 CI job**（CI re-index 留待后续）。
+> ⚠️ 勘误（2026-12-13）：实际落地与上表有两点偏差——① P1 证据锚定实际用 `文件:行号` 格式（如 `scorer.py:27-34`），**未用 `repo://` 前缀**（已于 2026-12-13 统一为 `repo://` 前缀）；② P2 实际落地为「手动/脚本 `scripts/weknora_sync_docs.py`」，**CI job 不做**（原因：WeKnora 仅本地 WSL 部署，云端 CI 访问不到 localhost:8090，手动脚本为最终形态）。
 
 **P0 先行**：docs 已沉淀，P0 半天即可验证真实效果，再决定 P1-P3 投入。
 
